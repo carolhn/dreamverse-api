@@ -54,7 +54,8 @@ Database data is persisted using a Docker volume.
 ## Technical Decisions
 
 - PostgreSQL runs locally using Docker Compose.
-- Prisma ORM 7 manages database access and migrations.
+- Sequelize 6 manages database access.
+- Database migrations will be introduced in DV-008.
 - Yup validates database environment variables.
 - Database credentials are not exposed in application logs.
 - Business models and migrations will be introduced in DV-008.

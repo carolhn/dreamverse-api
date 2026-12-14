@@ -163,9 +163,3 @@ scripts/poc/fixtures/
 scripts/poc/fixtures/
 scripts/poc/output/
 
-# Generated AI agent configuration
-.agents/
-.claude/
-.windsurf/
-skills-lock.json
-
