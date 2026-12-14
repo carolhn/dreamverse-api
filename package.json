@@ -1,0 +1,36 @@
+{
+  "name": "dreamverse-api",
+  "version": "0.1.0",
+  "description": "REST API for DreamVerse, an AI-powered dream interpretation platform.",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/carolhn/dreamverse-api.git"
+  },
+  "keywords": [],
+  "author": "Caroline Nunes",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/carolhn/dreamverse-api/issues"
+  },
+  "homepage": "https://github.com/carolhn/dreamverse-api#readme",
+  "engines": {
+    "node": ">=24.23.0 <25",
+    "npm": ">=11"
+  },
+  "private": true,
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}
