@@ -50,11 +50,16 @@ The API will be available at http://localhost:3333.
 
 ## Available Scripts
 
-| Command       | Description                                  |
-| ------------- | -------------------------------------------- |
-| npm run dev   | Start the development server with watch mode |
-| npm run build | Compile TypeScript into JavaScript           |
-| npm run start | Start the compiled application               |
+| Command              | Description                                  |
+| -------------------- | -------------------------------------------- |
+| npm run dev          | Start the development server with watch mode |
+| npm run build        | Compile TypeScript into JavaScript           |
+| npm run start        | Start the compiled application               |
+| npm run lint         | Check code quality                           |
+| npm run lint:fix     | Automatically fix lint issues                |
+| npm run format       | Format project files                         |
+| npm run format:check | Check code formatting                        |
+| npm run typecheck    | Check TypeScript types                       |
 
 ## Project Structure
 
