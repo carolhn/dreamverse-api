@@ -162,3 +162,12 @@ scripts/poc/fixtures/
 # POC artifacts
 scripts/poc/fixtures/
 scripts/poc/output/
+
+# Generated AI agent configuration
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
+
+# Generated Prisma Client
+src/generated/prisma/
