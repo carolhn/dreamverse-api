@@ -1,24 +1,16 @@
 import 'dotenv/config';
-import { Client } from 'pg';
 
-import { parseDatabaseEnv } from '../../src/config/database-env.js';
+import { createDatabase } from '../../src/config/database.js';
 
 async function main() {
-  const env = parseDatabaseEnv(process.env);
-
-  const client = new Client({
-    connectionString: env.DATABASE_URL,
-    connectionTimeoutMillis: 5000,
-  });
+  const database = createDatabase(process.env);
 
   try {
-    await client.connect();
-
-    await client.query('SELECT 1');
+    await database.authenticate();
 
     console.log('Database connection established successfully.');
   } finally {
-    await client.end();
+    await database.close();
   }
 }
 

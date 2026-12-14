@@ -169,5 +169,3 @@ scripts/poc/output/
 .windsurf/
 skills-lock.json
 
-# Generated Prisma Client
-src/generated/prisma/
