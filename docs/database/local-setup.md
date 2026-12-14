@@ -2,7 +2,7 @@
 
 ## Overview
 
-DreamVerse uses PostgreSQL 17 and Prisma ORM 7
+DreamVerse uses PostgreSQL 17 and Sequelize 6
 for database persistence.
 
 ## Requirements
@@ -36,12 +36,6 @@ Configure the following variables in the `.env` file:
 The default local PostgreSQL port is 5433.
 
 Never commit real database credentials.
-
-## Validate Prisma Schema
-
-```bash
-npx prisma validate
-```
 
 ## Verify Database Connection
 
