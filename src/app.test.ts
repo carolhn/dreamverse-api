@@ -39,4 +39,14 @@ describe('DreamVerse API', () => {
       },
     });
   });
+
+  it('should return the application health status', async () => {
+    const response = await request(createApp()).get('/health');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      status: 'ok',
+    });
+    expect(response.headers['content-type']).toMatch(/application\/json/);
+  });
 });

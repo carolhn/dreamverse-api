@@ -1,6 +1,5 @@
 import express from 'express';
 
-import { healthRouter } from './modules/health/health.routes.js';
 import { errorHandler } from './shared/middlewares/error-handler.js';
 import { notFound } from './shared/middlewares/not-found.js';
 
@@ -15,7 +14,11 @@ export function createApp() {
     });
   });
 
-  app.use('/health', healthRouter);
+  app.get('/health', (_req, res) => {
+    res.status(200).json({
+      status: 'ok',
+    });
+  });
 
   app.use(notFound);
   app.use(errorHandler);
