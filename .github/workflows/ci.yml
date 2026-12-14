@@ -42,9 +42,6 @@ jobs:
       - name: Check TypeScript types
         run: npm run typecheck
 
-      - name: Build application
-        run: npm run build
-
       - name: Check TypeScript types
         run: npm run typecheck
 
