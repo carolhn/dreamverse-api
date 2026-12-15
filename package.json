@@ -14,7 +14,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "db:check": "tsx scripts/db/check-connection.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:check": "tsx scripts/db/check-connection.ts",
+    "db:migrate": "tsx scripts/db/migrate.ts up",
+    "db:migrate:undo": "tsx scripts/db/migrate.ts down",
+    "db:migrate:status": "tsx scripts/db/migrate.ts status"
   },
   "repository": {
     "type": "git",
@@ -39,6 +43,7 @@
     "pg": "^8.23.1",
     "pg-hstore": "2.3.4",
     "sequelize": "6.37.8",
+    "umzug": "3.8.3",
     "yup": "^1.7.1"
   },
   "devDependencies": {
