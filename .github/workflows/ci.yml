@@ -24,7 +24,7 @@ jobs:
         env:
           POSTGRES_DB: dreamverse_test
           POSTGRES_USER: dreamverse
-          POSTGRES_PASSWORD: test_password
+          POSTGRES_PASSWORD: password
         ports:
           - 5432:5432
         options: >-

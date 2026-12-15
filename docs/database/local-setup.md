@@ -58,7 +58,6 @@ Database data is persisted using a Docker volume.
 - Database migrations will be introduced in DV-008.
 - Yup validates database environment variables.
 - Database credentials are not exposed in application logs.
-- Business models and migrations will be introduced in DV-008.
 
 ## Database Migrations
 
