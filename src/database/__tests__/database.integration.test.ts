@@ -4,10 +4,14 @@ import { randomUUID } from 'node:crypto';
 import type { Transaction } from 'sequelize';
 import { Op, QueryTypes } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { createDatabase } from '../config/database.js';
-import { createMigrator } from './migrator.js';
-import { Conversation, Dream, DreamImage, Message, User, initModels } from './models/index.js';
+import { createDatabase } from '../../config/database.js';
+import { createMigrator } from '../migrator.js';
+import { Conversation } from '../models/conversation.model.js';
+import { DreamImage } from '../models/dream-image.model.js';
+import { Dream } from '../models/dream.model.js';
+import { startModels } from '../models/index.js';
+import { Message } from '../models/message.model.js';
+import { User } from '../models/user.model.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -125,7 +129,7 @@ describe('Database integration', () => {
 
     await migrator.up();
 
-    initModels(database);
+    startModels(database);
   });
 
   afterAll(async () => {

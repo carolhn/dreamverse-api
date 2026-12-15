@@ -6,7 +6,7 @@ import { Dream, dreamModel } from './dream.model.js';
 import { Message, messageModel } from './message.model.js';
 import { User, userModel } from './user.model.js';
 
-export function initModels(sequelize: Sequelize): void {
+export function startModels(sequelize: Sequelize): void {
   userModel(sequelize);
   dreamModel(sequelize);
   conversationModel(sequelize);

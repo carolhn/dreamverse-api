@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Sequelize } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { Conversation, Dream, DreamImage, Message, User, initModels } from './index.js';
+import { Conversation, Dream, DreamImage, Message, User, startModels } from './index.js';
 
 describe('Database models', () => {
   const database = new Sequelize('postgresql://test:test@localhost:5432/dreamverse_test', {
@@ -11,7 +11,7 @@ describe('Database models', () => {
   });
 
   beforeAll(() => {
-    initModels(database);
+    startModels(database);
   });
 
   afterAll(async () => {
