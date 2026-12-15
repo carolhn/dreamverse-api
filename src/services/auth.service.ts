@@ -1,8 +1,8 @@
 import type { AuthError, Session, User as SupabaseUser } from '@supabase/supabase-js';
 
-import { createSupabase } from '../../config/supabase.js';
-import { User } from '../../database/models/index.js';
-import { AppError } from '../../shared/errors/app-error.js';
+import { createSupabase } from '../config/supabase.js';
+import { User } from '../models/index.js';
+import { AppError } from '../errors/app-error.js';
 
 import type {
   ForgotPasswordInput,
@@ -11,7 +11,7 @@ import type {
   RefreshSessionInput,
   RegisterInput,
   ResetPasswordInput,
-} from './auth.schemas.js';
+} from '../schemas/auth.schemas.js';
 
 function handleAuthError(
   error: AuthError,

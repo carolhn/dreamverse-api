@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AppError } from './app-error.js';
+import { AppError } from '../app-error.js';
 
 describe('AppError', () => {
   it('should create an application error with the expected properties', () => {

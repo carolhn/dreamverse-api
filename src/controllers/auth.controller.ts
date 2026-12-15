@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import { ValidationError, type Schema } from 'yup';
 
-import { AppError } from '../../shared/errors/app-error.js';
+import { AppError } from '../errors/app-error.js';
 
 import {
   forgotPasswordSchema,
@@ -10,9 +10,9 @@ import {
   refreshSessionSchema,
   registerSchema,
   resetPasswordSchema,
-} from './auth.schemas.js';
+} from '../schemas/auth.schemas.js';
 
-import * as authService from './auth.service.js';
+import * as authService from '../services/auth.service.js';
 
 function validate<T>(schema: Schema<T>, body: unknown): T {
   try {

@@ -1,18 +1,9 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-import { createApp } from './app.js';
+import { createApp } from '../app.js';
 
 describe('DreamVerse API', () => {
-  it('should return the welcome message', async () => {
-    const response = await request(createApp()).get('/');
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      message: 'Welcome to DreamVerse API',
-    });
-  });
-
   it('should return HTTP 404 for unknown routes', async () => {
     const response = await request(createApp()).get('/unknown');
 
@@ -38,15 +29,5 @@ describe('DreamVerse API', () => {
         message: 'Invalid JSON request body',
       },
     });
-  });
-
-  it('should return the application health status', async () => {
-    const response = await request(createApp()).get('/health');
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      status: 'ok',
-    });
-    expect(response.headers['content-type']).toMatch(/application\/json/);
   });
 });

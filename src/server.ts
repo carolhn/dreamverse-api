@@ -3,7 +3,7 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { createDatabase } from './config/database.js';
 import { parseEnv, parseSupabaseEnv } from './config/env.js';
-import { startModels } from './database/models/index.js';
+import { startModels } from './models/index.js';
 
 async function startServer(): Promise<void> {
   const env = parseEnv(process.env);

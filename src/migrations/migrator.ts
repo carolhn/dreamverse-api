@@ -1,7 +1,7 @@
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
 
-import * as initialSchema from './migrations/001-create-initial-schema.js';
+import * as initialSchema from './001-create-initial-schema.js';
 
 export function createMigrator(sequelize: Sequelize) {
   return new Umzug<QueryInterface>({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseDatabaseEnv, parseEnv } from './env.js';
+import { parseDatabaseEnv, parseEnv } from '../env.js';
 
 describe('parseEnv', () => {
   it('should parse valid environment variables', () => {

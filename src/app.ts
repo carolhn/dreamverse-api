@@ -1,8 +1,8 @@
 import express from 'express';
 
-import { authRouter } from './modules/auth/auth.routes.js';
-import { errorHandler } from './shared/middlewares/error-handler.js';
-import { notFound } from './shared/middlewares/not-found.js';
+import { authRouter } from './routes/auth.routes.js';
+import { errorHandler } from './middlewares/error-handler.js';
+import { notFound } from './middlewares/not-found.js';
 
 export function createApp() {
   const app = express();
