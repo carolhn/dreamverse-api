@@ -60,3 +60,26 @@ export function parseDatabaseEnv(environment: NodeJS.ProcessEnv) {
     DATABASE_URL: databaseUrl,
   };
 }
+
+const supabaseEnvSchema = yup.object({
+  SUPABASE_URL: yup.string().url().required(),
+  SUPABASE_PUBLISHABLE_KEY: yup
+    .string()
+    .matches(/^sb_publishable_.+$/)
+    .required(),
+});
+
+export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
+
+export function parseSupabaseEnv(environment: NodeJS.ProcessEnv): SupabaseEnv {
+  return supabaseEnvSchema.validateSync(
+    {
+      SUPABASE_URL: environment.SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY: environment.SUPABASE_PUBLISHABLE_KEY,
+    },
+    {
+      abortEarly: false,
+      stripUnknown: true,
+    },
+  );
+}
