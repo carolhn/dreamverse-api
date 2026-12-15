@@ -1,5 +1,6 @@
 import express from 'express';
 
+import { authRouter } from './modules/auth/auth.routes.js';
 import { errorHandler } from './shared/middlewares/error-handler.js';
 import { notFound } from './shared/middlewares/not-found.js';
 
@@ -8,17 +9,7 @@ export function createApp() {
 
   app.use(express.json());
 
-  app.get('/', (_req, res) => {
-    res.status(200).json({
-      message: 'Welcome to DreamVerse API',
-    });
-  });
-
-  app.get('/health', (_req, res) => {
-    res.status(200).json({
-      status: 'ok',
-    });
-  });
+  app.use('/auth', authRouter);
 
   app.use(notFound);
   app.use(errorHandler);
