@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:check": "tsx scripts/db/check-connection.ts",
     "db:migrate": "tsx scripts/db/migrate.ts up",
     "db:migrate:undo": "tsx scripts/db/migrate.ts down",

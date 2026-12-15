@@ -18,6 +18,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: dreamverse_test
+          POSTGRES_USER: dreamverse
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dreamverse -d dreamverse_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -44,6 +59,11 @@ jobs:
 
       - name: Run tests with coverage
         run: npm run test:coverage
+
+      - name: Run integration tests
+        run: npm run test:integration
+        env:
+          TEST_DATABASE_URL: postgresql://dreamverse:password@127.0.0.1:5432/dreamverse_test
 
       - name: Build application
         run: npm run build
