@@ -1,8 +1,8 @@
 import type { AuthError, Session, User as SupabaseUser } from '@supabase/supabase-js';
 
 import { createSupabase } from '../config/supabase.js';
-import { User } from '../models/index.js';
 import { AppError } from '../errors/app-error.js';
+import { User } from '../models/index.js';
 
 import type {
   ForgotPasswordInput,
@@ -90,6 +90,30 @@ export async function login(input: LoginInput) {
   };
 }
 
+function readName(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const name = value.trim();
+
+  return name && name.length <= 100 ? name : null;
+}
+
+function readAvatarUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2048) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value);
+
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function syncUserProfile(identity: SupabaseUser) {
   const email = identity.email;
 
@@ -97,10 +121,31 @@ export async function syncUserProfile(identity: SupabaseUser) {
     throw new AppError('A verified email is required.', 403, 'EMAIL_NOT_VERIFIED');
   }
 
-  const firstName: unknown = identity.user_metadata.first_name;
-  const lastName: unknown = identity.user_metadata.last_name;
+  const metadata = identity.user_metadata;
 
-  if (typeof firstName !== 'string' || !firstName.trim() || firstName.trim().length > 100) {
+  const googleIdentity = identity.identities?.find((item) => item.provider === 'google');
+
+  const isGoogle = Boolean(googleIdentity) || identity.app_metadata.provider === 'google';
+
+  let firstName = readName(metadata.first_name);
+  let lastName = readName(metadata.last_name);
+  let avatarUrl: string | null = null;
+
+  if (isGoogle) {
+    const googleMetadata = googleIdentity?.identity_data ?? metadata;
+
+    const fullName = readName(googleMetadata.full_name) ?? readName(googleMetadata.name);
+
+    const [givenName, ...familyNames] = fullName?.split(/\s+/) ?? [];
+
+    firstName ??= readName(googleMetadata.given_name) ?? readName(givenName) ?? 'Dreamer';
+
+    lastName ??= readName(googleMetadata.family_name) ?? readName(familyNames.join(' '));
+
+    avatarUrl = readAvatarUrl(googleMetadata.avatar_url) ?? readAvatarUrl(googleMetadata.picture);
+  }
+
+  if (!firstName) {
     throw new AppError('Invalid user profile.', 422, 'INVALID_USER_PROFILE');
   }
 
@@ -111,17 +156,27 @@ export async function syncUserProfile(identity: SupabaseUser) {
     defaults: {
       id: identity.id,
       email,
-      firstName: firstName.trim(),
-      lastName:
-        typeof lastName === 'string' && lastName.trim().length <= 100
-          ? lastName.trim() || null
-          : null,
-      avatarUrl: null,
+      firstName,
+      lastName,
+      avatarUrl,
     },
   });
 
+  const updates: {
+    email?: string;
+    avatarUrl?: string;
+  } = {};
+
   if (user.email !== email) {
-    await user.update({ email });
+    updates.email = email;
+  }
+
+  if (!user.avatarUrl && avatarUrl) {
+    updates.avatarUrl = avatarUrl;
+  }
+
+  if (Object.keys(updates).length > 0) {
+    await user.update(updates);
   }
 
   return {
