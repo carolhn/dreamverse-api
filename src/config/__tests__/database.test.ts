@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDatabase } from './database.js';
+import { createDatabase } from '../database.js';
 
 describe('createDatabase', () => {
   it('should configure a PostgreSQL database connection', async () => {

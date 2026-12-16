@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import { createDatabase } from '../../src/config/database.js';
-import { createMigrator } from '../../src/database/migrator.js';
+import { createMigrator } from '../../src/migrations/migrator.js';
 
 async function main() {
   const command = process.argv[2];

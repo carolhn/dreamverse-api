@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { parseDatabaseEnv, parseEnv } from './env.js';
+import { parseDatabaseEnv, parseEnv, parseSupabaseEnv } from '../env.js';
 
 describe('parseEnv', () => {
   it('should parse valid environment variables', () => {
@@ -109,4 +108,52 @@ describe('parseDatabaseEnv', () => {
       }),
     ).toThrow(/^DATABASE_URL must be a valid PostgreSQL connection URL$/);
   });
+});
+
+describe('parseSupabaseEnv', () => {
+  const validEnvironment = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test_key',
+  };
+
+  it('should parse valid Supabase environment variables', () => {
+    expect(parseSupabaseEnv(validEnvironment)).toEqual(validEnvironment);
+  });
+
+  it('should reject a missing SUPABASE_URL', () => {
+    expect(() =>
+      parseSupabaseEnv({
+        SUPABASE_PUBLISHABLE_KEY: validEnvironment.SUPABASE_PUBLISHABLE_KEY,
+      }),
+    ).toThrow();
+  });
+
+  it('should reject an invalid SUPABASE_URL', () => {
+    expect(() =>
+      parseSupabaseEnv({
+        ...validEnvironment,
+        SUPABASE_URL: 'invalid-url',
+      }),
+    ).toThrow();
+  });
+
+  it('should reject a missing SUPABASE_PUBLISHABLE_KEY', () => {
+    expect(() =>
+      parseSupabaseEnv({
+        SUPABASE_URL: validEnvironment.SUPABASE_URL,
+      }),
+    ).toThrow();
+  });
+
+  it.each(['', 'invalid-key', 'sb_secret_test_key'])(
+    'should reject an invalid publishable key: %s',
+    (key) => {
+      expect(() =>
+        parseSupabaseEnv({
+          ...validEnvironment,
+          SUPABASE_PUBLISHABLE_KEY: key,
+        }),
+      ).toThrow();
+    },
+  );
 });
