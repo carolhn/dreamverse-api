@@ -1,6 +1,8 @@
 import * as yup from 'yup';
 
 export type Env = yup.InferType<typeof envSchema>;
+export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
+export type AiEnv = yup.InferType<typeof aiEnvSchema>;
 
 const envSchema = yup.object({
   NODE_ENV: yup.string().oneOf(['development', 'test', 'production']).default('development'),
@@ -69,8 +71,6 @@ const supabaseEnvSchema = yup.object({
     .required(),
 });
 
-export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
-
 export function parseSupabaseEnv(environment: NodeJS.ProcessEnv): SupabaseEnv {
   return supabaseEnvSchema.validateSync(
     {
@@ -82,4 +82,55 @@ export function parseSupabaseEnv(environment: NodeJS.ProcessEnv): SupabaseEnv {
       stripUnknown: true,
     },
   );
+}
+
+const aiEnvSchema = yup.object({
+  AI_USAGE_LIMIT_PERCENTAGE: yup.number().integer().min(1).max(100).default(90),
+
+  AI_REQUEST_TIMEOUT_MS: yup.number().integer().positive().default(15000),
+
+  AI_MAX_INPUT_CHARS: yup.number().integer().positive().default(12000),
+
+  AI_MAX_OUTPUT_TOKENS: yup.number().integer().positive().default(2048),
+
+  GROQ_API_KEY: yup.string().trim().required(),
+
+  GROQ_MODEL: yup.string().default('openai/gpt-oss-20b'),
+
+  GROQ_REQUESTS_PER_MINUTE: yup.number().integer().positive().default(10),
+
+  GROQ_REQUESTS_PER_DAY: yup.number().integer().positive().default(100),
+
+  GROQ_TOKENS_PER_MINUTE: yup.number().integer().positive().default(8000),
+
+  GROQ_TOKENS_PER_DAY: yup.number().integer().positive().default(200000),
+
+  CLOUDFLARE_ACCOUNT_ID: yup.string().trim().required(),
+
+  CLOUDFLARE_API_TOKEN: yup.string().trim().required(),
+
+  CLOUDFLARE_MODEL: yup.string().default('@cf/openai/gpt-oss-20b'),
+
+  CLOUDFLARE_NEURONS_PER_DAY: yup.number().integer().positive().default(10000),
+
+  CLOUDFLARE_INPUT_NEURONS_PER_MILLION_TOKENS: yup.number().positive().default(18182),
+
+  CLOUDFLARE_OUTPUT_NEURONS_PER_MILLION_TOKENS: yup.number().positive().default(27273),
+});
+
+export function parseAiEnv(environment: NodeJS.ProcessEnv): AiEnv {
+  try {
+    return aiEnvSchema.validateSync(environment, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+  } catch (error) {
+    if (error instanceof yup.ValidationError) {
+      const fields = error.inner.map((issue) => issue.path);
+
+      throw new Error(`Invalid AI configuration: ${fields.join(', ')}`, { cause: error });
+    }
+
+    throw error;
+  }
 }
