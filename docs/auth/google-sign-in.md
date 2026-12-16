@@ -1,7 +1,6 @@
 # Google Sign-In
 
-DreamVerse uses Google OAuth 2.0 through Supabase Auth
-with the PKCE authentication flow.
+DreamVerse uses Google OAuth 2.0 through Supabase Auth with the PKCE authentication flow.
 
 ## Configuration
 
