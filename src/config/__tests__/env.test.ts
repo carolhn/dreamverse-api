@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDatabaseEnv, parseEnv, parseSupabaseEnv } from '../env.js';
+import { parseAiEnv, parseDatabaseEnv, parseEnv, parseSupabaseEnv } from '../env.js';
 
 describe('parseEnv', () => {
   it('should parse valid environment variables', () => {
@@ -156,4 +156,77 @@ describe('parseSupabaseEnv', () => {
       ).toThrow();
     },
   );
+});
+
+describe('parseAiEnv', () => {
+  const validEnvironment = {
+    GROQ_API_KEY: 'test-groq-key',
+    CLOUDFLARE_ACCOUNT_ID: 'test-account-id',
+    CLOUDFLARE_API_TOKEN: 'test-cloudflare-token',
+  };
+
+  it('should parse AI environment variables with default values', () => {
+    const result = parseAiEnv(validEnvironment);
+
+    expect(result).toMatchObject({
+      ...validEnvironment,
+      AI_USAGE_LIMIT_PERCENTAGE: 90,
+      AI_REQUEST_TIMEOUT_MS: 15000,
+      AI_MAX_INPUT_CHARS: 12000,
+      AI_MAX_OUTPUT_TOKENS: 2048,
+      GROQ_MODEL: 'openai/gpt-oss-20b',
+      GROQ_REQUESTS_PER_MINUTE: 10,
+      GROQ_REQUESTS_PER_DAY: 100,
+      GROQ_TOKENS_PER_MINUTE: 8000,
+      GROQ_TOKENS_PER_DAY: 200000,
+      CLOUDFLARE_MODEL: '@cf/openai/gpt-oss-20b',
+      CLOUDFLARE_NEURONS_PER_DAY: 10000,
+      CLOUDFLARE_INPUT_NEURONS_PER_MILLION_TOKENS: 18182,
+      CLOUDFLARE_OUTPUT_NEURONS_PER_MILLION_TOKENS: 27273,
+    });
+  });
+
+  it('should accept custom AI configuration', () => {
+    const result = parseAiEnv({
+      ...validEnvironment,
+      AI_USAGE_LIMIT_PERCENTAGE: '80',
+      AI_REQUEST_TIMEOUT_MS: '5000',
+    });
+
+    expect(result.AI_USAGE_LIMIT_PERCENTAGE).toBe(80);
+    expect(result.AI_REQUEST_TIMEOUT_MS).toBe(5000);
+  });
+
+  it.each(['GROQ_API_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'])(
+    'should reject missing credential %s',
+    (field) => {
+      expect(() =>
+        parseAiEnv({
+          ...validEnvironment,
+          [field]: undefined,
+        }),
+      ).toThrow(`Invalid AI configuration: ${field}`);
+    },
+  );
+
+  it.each(['0', '-1', '101', '90.5', 'invalid'])(
+    'should reject invalid usage percentage %s',
+    (percentage) => {
+      expect(() =>
+        parseAiEnv({
+          ...validEnvironment,
+          AI_USAGE_LIMIT_PERCENTAGE: percentage,
+        }),
+      ).toThrow('Invalid AI configuration: AI_USAGE_LIMIT_PERCENTAGE');
+    },
+  );
+
+  it('should not expose credentials in validation errors', () => {
+    expect(() =>
+      parseAiEnv({
+        ...validEnvironment,
+        AI_REQUEST_TIMEOUT_MS: '-1',
+      }),
+    ).toThrow(/^Invalid AI configuration: AI_REQUEST_TIMEOUT_MS$/);
+  });
 });
