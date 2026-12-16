@@ -494,3 +494,168 @@ describe('getAuthenticatedUser', () => {
     },
   );
 });
+
+describe('Google profile synchronization', () => {
+  const avatarUrl = 'https://example.com/avatar.png';
+
+  const googleIdentity: SupabaseUser = {
+    ...identity,
+    app_metadata: {
+      provider: 'google',
+      providers: ['google'],
+    },
+    user_metadata: {
+      given_name: 'Caroline',
+      family_name: 'Nunes',
+      avatar_url: avatarUrl,
+    },
+  };
+
+  it('should synchronize a Google user profile', async () => {
+    const googleProfile = {
+      ...profile,
+      avatarUrl,
+    };
+
+    mocks.findOrCreate.mockResolvedValue([{ ...googleProfile, update: mocks.update }, true]);
+
+    await expect(syncUserProfile(googleIdentity)).resolves.toEqual(googleProfile);
+
+    expect(mocks.findOrCreate).toHaveBeenCalledWith({
+      where: { id: googleIdentity.id },
+      defaults: googleProfile,
+    });
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['full_name', 'name'])('should extract names from %s metadata', async (field) => {
+    await syncUserProfile({
+      ...googleIdentity,
+      user_metadata: {
+        [field]: 'Caroline Nunes',
+        picture: avatarUrl,
+      },
+    });
+
+    expect(mocks.findOrCreate).toHaveBeenCalledWith({
+      where: { id: googleIdentity.id },
+      defaults: {
+        ...profile,
+        avatarUrl,
+      },
+    });
+  });
+
+  it('should support Google users without profile metadata', async () => {
+    await syncUserProfile({
+      ...googleIdentity,
+      user_metadata: {},
+    });
+
+    expect(mocks.findOrCreate).toHaveBeenCalledWith({
+      where: { id: googleIdentity.id },
+      defaults: {
+        ...profile,
+        firstName: 'Dreamer',
+        lastName: null,
+        avatarUrl: null,
+      },
+    });
+  });
+
+  it.each([
+    undefined,
+    null,
+    123,
+    'invalid-url',
+    'http://example.com/avatar.png',
+    'javascript:alert(1)',
+    'https://user:password@example.com/avatar.png',
+    `https://example.com/${'x'.repeat(2048)}`,
+  ])('should reject an invalid avatar URL', async (value) => {
+    await syncUserProfile({
+      ...googleIdentity,
+      user_metadata: {
+        given_name: 'Caroline',
+        family_name: 'Nunes',
+        avatar_url: value,
+      },
+    });
+
+    expect(mocks.findOrCreate).toHaveBeenCalledWith({
+      where: { id: googleIdentity.id },
+      defaults: {
+        ...profile,
+        avatarUrl: null,
+      },
+    });
+  });
+
+  it('should reuse an existing user with a linked Google identity', async () => {
+    mocks.findOrCreate.mockResolvedValue([{ ...profile, update: mocks.update }, false]);
+
+    const linkedIdentity: SupabaseUser = {
+      ...identity,
+      app_metadata: {
+        provider: 'email',
+        providers: ['email', 'google'],
+      },
+      identities: [
+        {
+          id: 'google-identity',
+          identity_id: 'google-identity',
+          user_id: identity.id,
+          provider: 'google',
+          identity_data: {
+            full_name: 'Caroline Nunes',
+            avatar_url: avatarUrl,
+          },
+        },
+      ],
+    };
+
+    await syncUserProfile(linkedIdentity);
+
+    expect(mocks.findOrCreate).toHaveBeenCalledWith({
+      where: { id: identity.id },
+      defaults: {
+        ...profile,
+        avatarUrl,
+      },
+    });
+
+    expect(mocks.update).toHaveBeenCalledWith({
+      avatarUrl,
+    });
+  });
+
+  it('should preserve an existing profile avatar', async () => {
+    const existingAvatar = 'https://example.com/existing.png';
+
+    const existingProfile = {
+      ...profile,
+      avatarUrl: existingAvatar,
+    };
+
+    mocks.findOrCreate.mockResolvedValue([{ ...existingProfile, update: mocks.update }, false]);
+
+    await expect(syncUserProfile(googleIdentity)).resolves.toEqual(existingProfile);
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('should reject an unverified Google identity', async () => {
+    await expect(
+      syncUserProfile({
+        ...googleIdentity,
+        email_confirmed_at: undefined,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'EMAIL_NOT_VERIFIED',
+    });
+
+    expect(mocks.findOrCreate).not.toHaveBeenCalled();
+  });
+});
