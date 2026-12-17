@@ -1,5 +1,4 @@
 import * as yup from 'yup';
-
 export type Env = yup.InferType<typeof envSchema>;
 export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
 export type AiEnv = yup.InferType<typeof aiEnvSchema>;
@@ -116,6 +115,22 @@ const aiEnvSchema = yup.object({
   CLOUDFLARE_INPUT_NEURONS_PER_MILLION_TOKENS: yup.number().positive().default(18182),
 
   CLOUDFLARE_OUTPUT_NEURONS_PER_MILLION_TOKENS: yup.number().positive().default(27273),
+
+  AUDIO_MAX_FILE_SIZE_BYTES: yup.number().integer().positive().max(25_000_000).default(5242880),
+
+  AUDIO_MAX_DURATION_SECONDS: yup.number().integer().positive().default(120),
+
+  GROQ_TRANSCRIPTION_MODEL: yup.string().trim().required().default('whisper-large-v3-turbo'),
+
+  GROQ_TRANSCRIPTION_TIMEOUT_MS: yup.number().integer().positive().default(30000),
+
+  GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE: yup.number().integer().positive().default(10),
+
+  GROQ_TRANSCRIPTION_REQUESTS_PER_DAY: yup.number().integer().positive().default(100),
+
+  GROQ_AUDIO_SECONDS_PER_HOUR: yup.number().integer().positive().default(1800),
+
+  GROQ_AUDIO_SECONDS_PER_DAY: yup.number().integer().positive().default(7200),
 });
 
 export function parseAiEnv(environment: NodeJS.ProcessEnv): AiEnv {
