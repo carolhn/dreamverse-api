@@ -3,7 +3,7 @@ import { createDreamController } from '../controllers/dream.controller.js';
 import { createTranscriptionController } from '../controllers/transcription.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { validateRequest } from '../middlewares/validate-request.js';
-import { interpretDreamSchema } from '../schemas/dream.schemas.js';
+import { dreamConversationSchema, interpretDreamSchema } from '../schemas/dream.schemas.js';
 import type { createDreamService } from '../services/dream.service.js';
 import type { createTranscriptionService } from '../services/transcription.service.js';
 
@@ -35,6 +35,13 @@ export function createDreamRouter(
   );
 
   router.post('/transcribe', authenticate, audioUpload, transcriptionController.transcribe);
+
+  router.post(
+    '/converse',
+    authenticate,
+    validateRequest(dreamConversationSchema),
+    dreamController.converse,
+  );
 
   return router;
 }
