@@ -1,11 +1,21 @@
 import express from 'express';
+import { parseBuffer } from 'music-metadata';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createWav } from '../../__tests__/helpers/audio.js';
 import type { AiEnv } from '../../config/env.js';
 import { parseAiEnv } from '../../config/env.js';
 import { createAudioUploadMiddleware } from '../audio-upload.middleware.js';
 import { errorHandler } from '../error-handler.js';
+
+vi.mock('music-metadata', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('music-metadata')>();
+
+  return {
+    ...actual,
+    parseBuffer: vi.fn(actual.parseBuffer),
+  };
+});
 
 describe('Audio Upload Middleware', () => {
   const env = parseAiEnv({
@@ -208,6 +218,118 @@ describe('Audio Upload Middleware', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('AUDIO_DURATION_EXCEEDED');
+    });
+  });
+
+  describe('Audio metadata validation', () => {
+    it('should detect audio using audio track information', async () => {
+      const audio = createWav(1);
+      const metadata = await parseBuffer(audio);
+      const format = { ...metadata.format };
+
+      delete format.numberOfChannels;
+
+      format.trackInfo = [
+        {
+          audio: {
+            channels: 1,
+          },
+        },
+      ];
+
+      vi.mocked(parseBuffer).mockResolvedValueOnce({
+        ...metadata,
+        format,
+      });
+
+      const response = await request(createApp()).post('/upload').attach('audio', audio, {
+        filename: 'dream.wav',
+        contentType: 'audio/wav',
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body.duration).toBeCloseTo(1);
+    });
+
+    it('should reject files without audio tracks', async () => {
+      const audio = createWav(1);
+      const metadata = await parseBuffer(audio);
+      const format = { ...metadata.format };
+
+      format.numberOfChannels = 0;
+      format.trackInfo = [];
+
+      vi.mocked(parseBuffer).mockResolvedValueOnce({
+        ...metadata,
+        format,
+      });
+
+      const response = await request(createApp()).post('/upload').attach('audio', audio, {
+        filename: 'dream.wav',
+        contentType: 'audio/wav',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('INVALID_AUDIO_FILE');
+    });
+
+    it('should reject files containing video tracks', async () => {
+      const audio = createWav(1);
+      const metadata = await parseBuffer(audio);
+      const format = { ...metadata.format };
+
+      format.trackInfo = [
+        {
+          video: {
+            pixelWidth: 640,
+            pixelHeight: 480,
+          },
+        },
+      ];
+
+      vi.mocked(parseBuffer).mockResolvedValueOnce({
+        ...metadata,
+        format,
+      });
+
+      const response = await request(createApp()).post('/upload').attach('audio', audio, {
+        filename: 'dream.wav',
+        contentType: 'audio/wav',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('INVALID_AUDIO_FILE');
+    });
+
+    it.each([
+      { name: 'missing duration', duration: undefined },
+      { name: 'zero duration', duration: 0 },
+      { name: 'negative duration', duration: -1 },
+      { name: 'NaN duration', duration: NaN },
+      { name: 'infinite duration', duration: Infinity },
+    ])('should reject $name', async ({ duration }) => {
+      const audio = createWav(1);
+      const metadata = await parseBuffer(audio);
+      const format = { ...metadata.format };
+
+      if (duration === undefined) {
+        delete format.duration;
+      } else {
+        format.duration = duration;
+      }
+
+      vi.mocked(parseBuffer).mockResolvedValueOnce({
+        ...metadata,
+        format,
+      });
+
+      const response = await request(createApp()).post('/upload').attach('audio', audio, {
+        filename: 'dream.wav',
+        contentType: 'audio/wav',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('INVALID_AUDIO_DURATION');
     });
   });
 });
