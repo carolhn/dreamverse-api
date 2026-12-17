@@ -1,5 +1,4 @@
 export type AiProvider = 'groq' | 'cloudflare';
-
 export type AiMessageRole = 'system' | 'user' | 'assistant';
 
 export interface AiMessage {
@@ -18,4 +17,9 @@ export interface AiResponse {
   model: string;
   content: string;
   usage: AiUsage | null;
+}
+
+export interface AiAudioInput {
+  buffer: Buffer;
+  mimeType: string;
 }
