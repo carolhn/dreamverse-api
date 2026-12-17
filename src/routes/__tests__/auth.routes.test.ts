@@ -72,7 +72,9 @@ describe('Authentication routes', () => {
     it('should register a user', async () => {
       vi.mocked(authService.register).mockResolvedValue(undefined);
 
-      const response = await request(createApp()).post('/auth/register').send(registration);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/register')
+        .send(registration);
 
       expect(response.status).toBe(202);
 
@@ -91,7 +93,9 @@ describe('Authentication routes', () => {
         session,
       });
 
-      const response = await request(createApp()).post('/auth/login').send(credentials);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/login')
+        .send(credentials);
 
       expect(response.status).toBe(200);
 
@@ -110,7 +114,9 @@ describe('Authentication routes', () => {
         new AppError('Invalid credentials or unconfirmed email.', 401, 'AUTHENTICATION_FAILED'),
       );
 
-      const response = await request(createApp()).post('/auth/login').send(credentials);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/login')
+        .send(credentials);
 
       expect(response.status).toBe(401);
 
@@ -128,7 +134,9 @@ describe('Authentication routes', () => {
         refreshToken: tokens.refreshToken,
       };
 
-      const response = await request(createApp()).post('/auth/refresh').send(input);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/refresh')
+        .send(input);
 
       expect(response.status).toBe(200);
 
@@ -142,7 +150,9 @@ describe('Authentication routes', () => {
     it('should terminate the current session', async () => {
       vi.mocked(authService.logout).mockResolvedValue(undefined);
 
-      const response = await request(createApp()).post('/auth/logout').send(tokens);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/logout')
+        .send(tokens);
 
       expect(response.status).toBe(204);
 
@@ -160,7 +170,9 @@ describe('Authentication routes', () => {
         email: credentials.email,
       };
 
-      const response = await request(createApp()).post('/auth/forgot-password').send(input);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/forgot-password')
+        .send(input);
 
       expect(response.status).toBe(202);
 
@@ -181,7 +193,9 @@ describe('Authentication routes', () => {
         password: 'NewPassword123!',
       };
 
-      const response = await request(createApp()).post('/auth/reset-password').send(input);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/reset-password')
+        .send(input);
 
       expect(response.status).toBe(204);
 
@@ -197,7 +211,7 @@ describe('Authentication routes', () => {
 
       vi.mocked(authService.syncUserProfile).mockResolvedValue(profile);
 
-      const response = await request(createApp())
+      const response = await request(createApp({ generate: vi.fn() }))
         .get('/auth/me')
         .set('Authorization', `Bearer ${tokens.accessToken}`);
 
@@ -209,7 +223,7 @@ describe('Authentication routes', () => {
     });
 
     it('should reject unauthenticated requests', async () => {
-      const response = await request(createApp()).get('/auth/me');
+      const response = await request(createApp({ generate: vi.fn() })).get('/auth/me');
 
       expect(response.status).toBe(401);
 
@@ -223,7 +237,7 @@ describe('Authentication routes', () => {
         new AppError('Invalid access token.', 401, 'INVALID_ACCESS_TOKEN'),
       );
 
-      const response = await request(createApp())
+      const response = await request(createApp({ generate: vi.fn() }))
         .get('/auth/me')
         .set('Authorization', 'Bearer invalid-token');
 
@@ -257,7 +271,9 @@ describe('Authentication routes', () => {
       '/auth/forgot-password',
       '/auth/reset-password',
     ])('should reject an empty request body on %s', async (endpoint) => {
-      const response = await request(createApp()).post(endpoint).send({});
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post(endpoint)
+        .send({});
 
       expect(response.status).toBe(400);
 
@@ -265,7 +281,7 @@ describe('Authentication routes', () => {
     });
 
     it('should reject an invalid email address', async () => {
-      const response = await request(createApp())
+      const response = await request(createApp({ generate: vi.fn() }))
         .post('/auth/register')
         .send({
           ...registration,
@@ -278,7 +294,7 @@ describe('Authentication routes', () => {
     });
 
     it('should reject a short password', async () => {
-      const response = await request(createApp())
+      const response = await request(createApp({ generate: vi.fn() }))
         .post('/auth/register')
         .send({
           ...registration,
@@ -291,7 +307,7 @@ describe('Authentication routes', () => {
     });
 
     it('should reject incorrect input types', async () => {
-      const response = await request(createApp())
+      const response = await request(createApp({ generate: vi.fn() }))
         .post('/auth/login')
         .send({
           ...credentials,
@@ -310,7 +326,9 @@ describe('Authentication routes', () => {
         throw new Error('Unexpected validation error');
       });
 
-      const response = await request(createApp()).post('/auth/register').send(registration);
+      const response = await request(createApp({ generate: vi.fn() }))
+        .post('/auth/register')
+        .send(registration);
 
       expect(response.status).toBe(500);
 

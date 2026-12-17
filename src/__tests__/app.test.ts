@@ -1,11 +1,10 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
-
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 
 describe('DreamVerse API', () => {
   it('should return HTTP 404 for unknown routes', async () => {
-    const response = await request(createApp()).get('/unknown');
+    const response = await request(createApp({ generate: vi.fn() })).get('/unknown');
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({
@@ -17,7 +16,7 @@ describe('DreamVerse API', () => {
   });
 
   it('should return HTTP 400 for invalid JSON', async () => {
-    const response = await request(createApp())
+    const response = await request(createApp({ generate: vi.fn() }))
       .post('/')
       .set('Content-Type', 'application/json')
       .send('{');
