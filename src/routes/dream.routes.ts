@@ -1,18 +1,25 @@
-import { Router } from 'express';
-
+import { Router, type RequestHandler } from 'express';
 import { createDreamController } from '../controllers/dream.controller.js';
+import { createTranscriptionController } from '../controllers/transcription.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { validateRequest } from '../middlewares/validate-request.js';
 import { interpretDreamSchema } from '../schemas/dream.schemas.js';
-
 import type { createDreamService } from '../services/dream.service.js';
+import type { createTranscriptionService } from '../services/transcription.service.js';
 
 type DreamService = ReturnType<typeof createDreamService>;
+type TranscriptionService = ReturnType<typeof createTranscriptionService>;
 
-export function createDreamRouter(dreamService: DreamService) {
+export function createDreamRouter(
+  dreamService: DreamService,
+  transcriptionService: TranscriptionService,
+  audioUpload: RequestHandler,
+) {
   const router = Router();
 
-  const controller = createDreamController(dreamService);
+  const dreamController = createDreamController(dreamService);
+
+  const transcriptionController = createTranscriptionController(transcriptionService);
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -24,8 +31,10 @@ export function createDreamRouter(dreamService: DreamService) {
     '/interpret',
     authenticate,
     validateRequest(interpretDreamSchema),
-    controller.interpret,
+    dreamController.interpret,
   );
+
+  router.post('/transcribe', authenticate, audioUpload, transcriptionController.transcribe);
 
   return router;
 }

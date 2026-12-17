@@ -4,7 +4,9 @@ import { createApp } from '../app.js';
 
 describe('DreamVerse API', () => {
   it('should return HTTP 404 for unknown routes', async () => {
-    const response = await request(createApp({ generate: vi.fn() })).get('/unknown');
+    const response = await request(
+      createApp({ generate: vi.fn() }, { transcribe: vi.fn() }, (_req, _res, next) => next()),
+    ).get('/unknown');
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({
@@ -16,7 +18,9 @@ describe('DreamVerse API', () => {
   });
 
   it('should return HTTP 400 for invalid JSON', async () => {
-    const response = await request(createApp({ generate: vi.fn() }))
+    const response = await request(
+      createApp({ generate: vi.fn() }, { transcribe: vi.fn() }, (_req, _res, next) => next()),
+    )
       .post('/')
       .set('Content-Type', 'application/json')
       .send('{');

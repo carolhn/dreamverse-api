@@ -1,12 +1,9 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { createApp } from '../../app.js';
 import { AppError } from '../../errors/app-error.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
-
 import type { AiMessage, AiResponse } from '../../types/ai.types.js';
 
 vi.mock('../../services/auth.service.js', () => ({
@@ -54,7 +51,7 @@ describe('POST /dreams/interpret', () => {
 
   const authenticateMock = vi.mocked(getAuthenticatedUser);
 
-  const app = createApp({ generate });
+  const app = createApp({ generate }, { transcribe: vi.fn() }, (_req, _res, next) => next());
 
   beforeEach(() => {
     vi.resetAllMocks();
