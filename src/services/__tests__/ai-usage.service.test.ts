@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-
-import { parseAiEnv } from '../../config/env.js';
-
 import type { AiEnv } from '../../config/env.js';
+import { parseAiEnv } from '../../config/env.js';
 import type { AiMessage } from '../../types/ai.types.js';
-
 import { calculateUsageLimit, createAiUsageService } from '../ai-usage.service.js';
 
 describe('calculateUsageLimit', () => {
@@ -290,6 +287,174 @@ describe('AI Usage Service', () => {
 
       expect(service.reserve('groq', messages)).not.toBeNull();
       expect(service.reserve('groq', messages)).toBeNull();
+
+      expect(service.reserve('cloudflare', messages)).not.toBeNull();
+    });
+  });
+
+  describe('Transcription usage limits', () => {
+    it('should reserve resources for a valid audio transcription', () => {
+      const service = createService();
+
+      expect(service.reserveTranscription(30)).toBe(true);
+    });
+
+    it.each([0, -1, NaN, Infinity, 121])('should reject invalid audio duration: %s', (duration) => {
+      const service = createService();
+
+      expect(service.reserveTranscription(duration)).toBe(false);
+    });
+
+    it('should accept the maximum allowed audio duration', () => {
+      const service = createService();
+
+      expect(service.reserveTranscription(120)).toBe(true);
+    });
+
+    it('should enforce the request limit per minute', () => {
+      const service = createService();
+
+      for (let index = 0; index < 9; index++) {
+        expect(service.reserveTranscription(10)).toBe(true);
+      }
+
+      expect(service.reserveTranscription(10)).toBe(false);
+    });
+
+    it('should restore the request quota after one minute', () => {
+      const service = createService({
+        GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE: 2,
+      });
+
+      expect(service.reserveTranscription(10)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+
+      timestamp += 60_000;
+
+      expect(service.reserveTranscription(10)).toBe(true);
+    });
+
+    it('should enforce the daily request limit', () => {
+      const service = createService();
+
+      for (let index = 0; index < 90; index++) {
+        expect(service.reserveTranscription(10)).toBe(true);
+
+        timestamp += 60_000;
+      }
+
+      expect(service.reserveTranscription(10)).toBe(false);
+    });
+
+    it('should restore the daily request quota on the next UTC day', () => {
+      const service = createService({
+        GROQ_TRANSCRIPTION_REQUESTS_PER_DAY: 2,
+      });
+
+      expect(service.reserveTranscription(10)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+
+      timestamp += 86_400_000;
+
+      expect(service.reserveTranscription(10)).toBe(true);
+    });
+
+    it('should enforce the hourly audio seconds limit', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_HOUR: 100,
+      });
+
+      expect(service.reserveTranscription(60)).toBe(true);
+      expect(service.reserveTranscription(30)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+    });
+
+    it('should restore the audio seconds quota after one hour', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_HOUR: 100,
+      });
+
+      expect(service.reserveTranscription(90)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+
+      timestamp += 3_600_000;
+
+      expect(service.reserveTranscription(90)).toBe(true);
+    });
+
+    it('should enforce the daily audio seconds limit', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_DAY: 100,
+      });
+
+      expect(service.reserveTranscription(90)).toBe(true);
+
+      timestamp += 3_600_000;
+
+      expect(service.reserveTranscription(10)).toBe(false);
+    });
+
+    it('should restore audio seconds quota on the next UTC day', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_DAY: 100,
+      });
+
+      expect(service.reserveTranscription(90)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+
+      timestamp += 86_400_000;
+
+      expect(service.reserveTranscription(90)).toBe(true);
+    });
+
+    it('should reserve at least ten seconds per transcription', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_HOUR: 20,
+      });
+
+      expect(service.reserveTranscription(1)).toBe(true);
+      expect(service.reserveTranscription(1)).toBe(false);
+    });
+
+    it('should round fractional audio duration upwards', () => {
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_HOUR: 24,
+      });
+
+      expect(service.reserveTranscription(10.1)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(true);
+      expect(service.reserveTranscription(10)).toBe(false);
+    });
+
+    it('should preserve hourly consumption across midnight', () => {
+      timestamp = Date.UTC(2026, 11, 16, 23, 30, 0);
+
+      const service = createService({
+        GROQ_AUDIO_SECONDS_PER_HOUR: 100,
+      });
+
+      expect(service.reserveTranscription(90)).toBe(true);
+
+      timestamp += 30 * 60_000;
+
+      expect(service.reserveTranscription(10)).toBe(false);
+
+      timestamp += 30 * 60_000;
+
+      expect(service.reserveTranscription(90)).toBe(true);
+    });
+
+    it('should manage interpretation and transcription quotas independently', () => {
+      const service = createService({
+        GROQ_REQUESTS_PER_MINUTE: 2,
+        GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE: 2,
+      });
+
+      expect(service.reserve('groq', messages)).not.toBeNull();
+      expect(service.reserve('groq', messages)).toBeNull();
+
+      expect(service.reserveTranscription(30)).toBe(true);
+      expect(service.reserveTranscription(30)).toBe(false);
 
       expect(service.reserve('cloudflare', messages)).not.toBeNull();
     });
