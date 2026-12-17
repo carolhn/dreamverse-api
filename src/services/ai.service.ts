@@ -1,9 +1,7 @@
 import type { AiEnv } from '../config/env.js';
-import type { AiMessage, AiResponse } from '../types/ai.types.js';
-
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
-
+import type { AiMessage, AiResponse } from '../types/ai.types.js';
 import { createAiUsageService } from './ai-usage.service.js';
 import { generateWithCloudflare } from './cloudflare.service.js';
 import { generateWithGroq } from './groq.service.js';
@@ -38,9 +36,7 @@ function validateMessages(messages: AiMessage[], maxInputChars: number): void {
   }
 }
 
-export function createAiService(env: AiEnv) {
-  const usageService = createAiUsageService(env);
-
+export function createAiService(env: AiEnv, usageService = createAiUsageService(env)) {
   const providers = [
     {
       name: 'groq',

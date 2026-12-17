@@ -2,8 +2,11 @@ import type { AiEnv } from '../config/env.js';
 import type { AiMessage, AiProvider, AiUsage } from '../types/ai.types.js';
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const ONE_MILLION = 1_000_000;
+
+const MIN_AUDIO_SECONDS = 10;
 
 interface UsageEntry {
   provider: AiProvider;
@@ -13,6 +16,11 @@ interface UsageEntry {
 
 interface UsageReservation {
   settle: (usage: AiUsage | null) => void;
+}
+
+interface TranscriptionUsageEntry {
+  timestamp: number;
+  seconds: number;
 }
 
 export function calculateUsageLimit(limit: number, percentage: number): number {
@@ -28,6 +36,7 @@ function estimateInputTokens(messages: AiMessage[]): number {
 
 export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
   let entries: UsageEntry[] = [];
+  let transcriptionEntries: TranscriptionUsageEntry[] = [];
 
   const percentage = env.AI_USAGE_LIMIT_PERCENTAGE;
 
@@ -37,6 +46,19 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
     groqTokensPerMinute: calculateUsageLimit(env.GROQ_TOKENS_PER_MINUTE, percentage),
     groqTokensPerDay: calculateUsageLimit(env.GROQ_TOKENS_PER_DAY, percentage),
     cloudflareNeuronsPerDay: calculateUsageLimit(env.CLOUDFLARE_NEURONS_PER_DAY, percentage),
+    groqTranscriptionRequestsPerMinute: calculateUsageLimit(
+      env.GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE,
+      percentage,
+    ),
+
+    groqTranscriptionRequestsPerDay: calculateUsageLimit(
+      env.GROQ_TRANSCRIPTION_REQUESTS_PER_DAY,
+      percentage,
+    ),
+
+    groqAudioSecondsPerHour: calculateUsageLimit(env.GROQ_AUDIO_SECONDS_PER_HOUR, percentage),
+
+    groqAudioSecondsPerDay: calculateUsageLimit(env.GROQ_AUDIO_SECONDS_PER_DAY, percentage),
   };
 
   function calculateUnits(provider: AiProvider, inputTokens: number, outputTokens: number): number {
@@ -118,7 +140,56 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
     };
   }
 
+  function reserveTranscription(durationSeconds: number): boolean {
+    if (
+      !Number.isFinite(durationSeconds) ||
+      durationSeconds <= 0 ||
+      durationSeconds > env.AUDIO_MAX_DURATION_SECONDS
+    ) {
+      return false;
+    }
+
+    const timestamp = now();
+
+    const minuteStart = timestamp - MINUTE_MS;
+    const hourStart = timestamp - HOUR_MS;
+    const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
+
+    transcriptionEntries = transcriptionEntries.filter(
+      (entry) => entry.timestamp >= dayStart || entry.timestamp > hourStart,
+    );
+
+    const minuteEntries = transcriptionEntries.filter((entry) => entry.timestamp > minuteStart);
+
+    const hourlyEntries = transcriptionEntries.filter((entry) => entry.timestamp > hourStart);
+
+    const dailyEntries = transcriptionEntries.filter((entry) => entry.timestamp >= dayStart);
+
+    const reservedSeconds = Math.max(MIN_AUDIO_SECONDS, Math.ceil(durationSeconds));
+
+    const hourlySeconds = hourlyEntries.reduce((total, entry) => total + entry.seconds, 0);
+
+    const dailySeconds = dailyEntries.reduce((total, entry) => total + entry.seconds, 0);
+
+    if (
+      minuteEntries.length >= limits.groqTranscriptionRequestsPerMinute ||
+      dailyEntries.length >= limits.groqTranscriptionRequestsPerDay ||
+      hourlySeconds + reservedSeconds > limits.groqAudioSecondsPerHour ||
+      dailySeconds + reservedSeconds > limits.groqAudioSecondsPerDay
+    ) {
+      return false;
+    }
+
+    transcriptionEntries.push({
+      timestamp,
+      seconds: reservedSeconds,
+    });
+
+    return true;
+  }
+
   return {
     reserve,
+    reserveTranscription,
   };
 }
