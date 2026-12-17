@@ -183,6 +183,14 @@ describe('parseAiEnv', () => {
       CLOUDFLARE_NEURONS_PER_DAY: 10000,
       CLOUDFLARE_INPUT_NEURONS_PER_MILLION_TOKENS: 18182,
       CLOUDFLARE_OUTPUT_NEURONS_PER_MILLION_TOKENS: 27273,
+      AUDIO_MAX_FILE_SIZE_BYTES: 5242880,
+      AUDIO_MAX_DURATION_SECONDS: 120,
+      GROQ_TRANSCRIPTION_MODEL: 'whisper-large-v3-turbo',
+      GROQ_TRANSCRIPTION_TIMEOUT_MS: 30000,
+      GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE: 10,
+      GROQ_TRANSCRIPTION_REQUESTS_PER_DAY: 100,
+      GROQ_AUDIO_SECONDS_PER_HOUR: 1800,
+      GROQ_AUDIO_SECONDS_PER_DAY: 7200,
     });
   });
 
@@ -228,5 +236,24 @@ describe('parseAiEnv', () => {
         AI_REQUEST_TIMEOUT_MS: '-1',
       }),
     ).toThrow(/^Invalid AI configuration: AI_REQUEST_TIMEOUT_MS$/);
+  });
+
+  it.each([
+    { field: 'AUDIO_MAX_FILE_SIZE_BYTES', value: '0' },
+    { field: 'AUDIO_MAX_FILE_SIZE_BYTES', value: '25000001' },
+    { field: 'AUDIO_MAX_DURATION_SECONDS', value: '-1' },
+    { field: 'GROQ_TRANSCRIPTION_MODEL', value: '' },
+    { field: 'GROQ_TRANSCRIPTION_TIMEOUT_MS', value: '0' },
+    { field: 'GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE', value: '-1' },
+    { field: 'GROQ_TRANSCRIPTION_REQUESTS_PER_DAY', value: '0' },
+    { field: 'GROQ_AUDIO_SECONDS_PER_HOUR', value: '0' },
+    { field: 'GROQ_AUDIO_SECONDS_PER_DAY', value: 'invalid' },
+  ])('should reject invalid $field configuration', ({ field, value }) => {
+    expect(() =>
+      parseAiEnv({
+        ...validEnvironment,
+        [field]: value,
+      }),
+    ).toThrow(`Invalid AI configuration: ${field}`);
   });
 });
