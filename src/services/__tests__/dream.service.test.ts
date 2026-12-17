@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { AppError } from '../../errors/app-error.js';
-
-import type { DreamInterpretation } from '../../schemas/dream.schemas.js';
+import type { DreamConversationInput, DreamInterpretation } from '../../schemas/dream.schemas.js';
 import type { AiMessage, AiResponse } from '../../types/ai.types.js';
-
 import { createDreamService } from '../dream.service.js';
 
 describe('Dream Service', () => {
@@ -237,6 +234,180 @@ describe('Dream Service', () => {
       generate.mockRejectedValueOnce(error);
 
       await expect(service.interpret(input)).rejects.toBe(error);
+    });
+  });
+
+  describe('Dream conversation', () => {
+    const conversationInput: DreamConversationInput = {
+      dream: {
+        content: input.content,
+        result: interpretation,
+      },
+      history: [
+        {
+          role: 'user',
+          content: 'Era minha mãe que me segurou.',
+        },
+        {
+          role: 'assistant',
+          content: 'Como você se sentiu naquele momento?',
+        },
+      ],
+      message: 'Eu me senti muito segura.',
+    };
+
+    const reply = 'Essa sensação de segurança pode simbolizar confiança e acolhimento.';
+
+    describe('Successful conversations', () => {
+      it('should generate a contextual conversation reply', async () => {
+        generate.mockResolvedValueOnce(createResponse(reply));
+
+        const result = await service.converse(conversationInput);
+
+        expect(result).toEqual({ reply });
+        expect(generate).toHaveBeenCalledTimes(1);
+      });
+
+      it('should send dream interpretation and conversation history to the AI service', async () => {
+        generate.mockResolvedValueOnce(createResponse(reply));
+
+        await service.converse(conversationInput);
+
+        expect(generate).toHaveBeenCalledWith([
+          {
+            role: 'system',
+            content: expect.stringContaining('DreamVerse'),
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              dream: {
+                content: conversationInput.dream.content,
+                title: interpretation.title,
+                interpretation: interpretation.interpretation,
+              },
+              history: conversationInput.history,
+              message: conversationInput.message,
+            }),
+          },
+        ]);
+      });
+
+      it('should start a conversation without previous messages', async () => {
+        generate.mockResolvedValueOnce(createResponse(reply));
+
+        const firstMessage: DreamConversationInput = {
+          ...conversationInput,
+          history: [],
+          message: 'Sim, era minha mãe.',
+        };
+
+        await expect(service.converse(firstMessage)).resolves.toEqual({ reply });
+
+        expect(generate).toHaveBeenCalledWith([
+          {
+            role: 'system',
+            content: expect.any(String),
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              dream: {
+                content: firstMessage.dream.content,
+                title: interpretation.title,
+                interpretation: interpretation.interpretation,
+              },
+              history: [],
+              message: firstMessage.message,
+            }),
+          },
+        ]);
+      });
+
+      it('should include conversation safety instructions', async () => {
+        generate.mockResolvedValueOnce(createResponse(reply));
+
+        await service.converse(conversationInput);
+
+        const prompt = generate.mock.calls[0]?.[0][0]?.content;
+
+        expect(prompt).toContain("Respond in the same language as the user's latest message");
+
+        expect(prompt).toContain('Present symbolic interpretations as possibilities');
+
+        expect(prompt).toContain('Do not provide medical or psychological diagnoses');
+
+        expect(prompt).toContain('Do not predict future events');
+
+        expect(prompt).toContain('Keep the response within 500 characters');
+
+        expect(prompt).toContain('Return plain text without JSON or Markdown');
+      });
+
+      it('should trim whitespace from the conversation reply', async () => {
+        generate.mockResolvedValueOnce(createResponse(`   ${reply}   `));
+
+        await expect(service.converse(conversationInput)).resolves.toEqual({ reply });
+      });
+
+      it('should accept replies at the maximum allowed length', async () => {
+        const maximumReply = 'a'.repeat(500);
+
+        generate.mockResolvedValueOnce(createResponse(maximumReply));
+
+        await expect(service.converse(conversationInput)).resolves.toEqual({
+          reply: maximumReply,
+        });
+      });
+    });
+
+    describe('Invalid conversation replies', () => {
+      it.each([
+        {
+          name: 'empty reply',
+          content: '',
+        },
+        {
+          name: 'whitespace reply',
+          content: '   ',
+        },
+        {
+          name: 'reply exceeding maximum length',
+          content: 'a'.repeat(501),
+        },
+      ])('should reject $name', async ({ content }) => {
+        generate.mockResolvedValueOnce(createResponse(content));
+
+        await expect(service.converse(conversationInput)).rejects.toMatchObject({
+          statusCode: 502,
+          code: 'INVALID_CONVERSATION_REPLY',
+        });
+      });
+    });
+
+    describe('AI service failures', () => {
+      it.each([
+        {
+          statusCode: 400,
+          code: 'AI_INPUT_LIMIT_EXCEEDED',
+        },
+        {
+          statusCode: 429,
+          code: 'AI_USAGE_LIMIT_EXCEEDED',
+        },
+        {
+          statusCode: 503,
+          code: 'AI_SERVICE_UNAVAILABLE',
+        },
+      ])('should propagate AI service error $code', async ({ statusCode, code }) => {
+        const error = new AppError('AI request failed.', statusCode, code);
+
+        generate.mockRejectedValueOnce(error);
+
+        await expect(service.converse(conversationInput)).rejects.toBe(error);
+
+        expect(generate).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });
