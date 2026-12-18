@@ -1,4 +1,5 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import multer from 'multer';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWav } from '../../__tests__/helpers/audio.js';
@@ -275,6 +276,43 @@ describe('POST /dreams/transcribe', () => {
 
       expect(response.status).toBe(statusCode);
       expect(response.body.error.code).toBe(code);
+    });
+  });
+
+  describe('Controller validation', () => {
+    const controllerApp = createApp(
+      { generate },
+      { transcribe },
+      multer({
+        storage: multer.memoryStorage(),
+      }).single('audio'),
+    );
+
+    it('should reject requests without an audio file', async () => {
+      const response = await request(controllerApp)
+        .post('/dreams/transcribe')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({});
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('AUDIO_FILE_REQUIRED');
+
+      expect(transcribe).not.toHaveBeenCalled();
+    });
+
+    it('should reject audio files without a validated duration', async () => {
+      const response = await request(controllerApp)
+        .post('/dreams/transcribe')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('audio', audio, {
+          filename: 'dream.wav',
+          contentType: 'audio/wav',
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('INVALID_AUDIO_DURATION');
+
+      expect(transcribe).not.toHaveBeenCalled();
     });
   });
 });

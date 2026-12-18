@@ -26,7 +26,6 @@ const dreamedAtSchema = yup
 const messageSchema = yup
   .object({
     role: yup.mixed<MessageRole>().oneOf(['user', 'assistant']).required(),
-
     content: yup
       .string()
       .transform((_value, originalValue: unknown) =>
@@ -39,18 +38,14 @@ const messageSchema = yup
 
 export const saveDreamSchema = interpretDreamSchema.shape({
   source: yup.mixed<DreamSource>().oneOf(['text', 'audio']).required(),
-
   result: dreamInterpretationSchema.strict().required(),
-
   dreamedAt: dreamedAtSchema,
-
   history: yup.array().of(messageSchema).max(30).default([]),
 });
 
 export const listDreamsSchema = yup
   .object({
     limit: yup.number().integer().min(1).max(50).default(20),
-
     offset: yup.number().integer().min(0).default(0),
   })
   .required();

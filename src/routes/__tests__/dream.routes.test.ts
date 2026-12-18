@@ -594,6 +594,29 @@ describe('Dream routes', () => {
 
         expect(generate).not.toHaveBeenCalled();
       });
+
+      it.each([
+        { name: 'number', content: 1234567890 },
+        { name: 'boolean', content: true },
+        { name: 'object', content: { text: 'Invalid dream' } },
+        { name: 'null', content: null },
+      ])('should reject dream content of type $name', async ({ content }) => {
+        const response = await request(app)
+          .post('/dreams/converse')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send({
+            ...conversationInput,
+            dream: {
+              ...conversationInput.dream,
+              content,
+            },
+          });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('VALIDATION_ERROR');
+
+        expect(generate).not.toHaveBeenCalled();
+      });
     });
 
     describe('AI service failures', () => {
