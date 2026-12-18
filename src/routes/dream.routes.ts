@@ -42,7 +42,7 @@ export function createDreamRouter(
     validateRequest(dreamConversationSchema),
     dreamController.converse,
   );
-  
+
   router.post('/', authenticate, validateRequest(saveDreamSchema), dreamBoxController.saveDream);
   router.get('/', authenticate, dreamBoxController.listDreams);
   router.get('/:id', authenticate, dreamBoxController.getDream);
