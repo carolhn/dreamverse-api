@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { Op } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { Dream, DreamImage } from '../models/index.js';
+import { assertAccountWritable } from './account-lock.service.js';
 import type { createImageDraftService } from './image-draft.service.js';
 import type { createStorageService } from './storage.service.js';
 import type { Transaction } from 'sequelize';
 
 type ImageDraftService = ReturnType<typeof createImageDraftService>;
-type StorageService = ReturnType<typeof createStorageService>;
+type StorageService = Pick<
+  ReturnType<typeof createStorageService>,
+  'upload' | 'download' | 'remove'
+>;
 
 function getDatabase() {
   const database = Dream.sequelize;
@@ -88,6 +92,8 @@ export function createDreamImageService(
 
     try {
       const result = await database.transaction(async (transaction) => {
+        await assertAccountWritable(userId, transaction);
+
         await requireOwnedDream(userId, dreamId, transaction);
 
         const existingImage = await DreamImage.findOne({
@@ -177,6 +183,8 @@ export function createDreamImageService(
     const database = getDatabase();
 
     await database.transaction(async (transaction) => {
+      await assertAccountWritable(userId, transaction);
+
       await requireOwnedDream(userId, dreamId, transaction);
 
       const image = await requireImage(dreamId, imageId, transaction);

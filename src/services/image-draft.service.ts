@@ -79,9 +79,18 @@ export function createImageDraftService(now: () => number = Date.now) {
     }
   }
 
+  function discardAll(userId: string): void {
+    for (const [id, draft] of drafts) {
+      if (draft.userId === userId) {
+        drafts.delete(id);
+      }
+    }
+  }
+
   return {
     store,
     get,
     discard,
+    discardAll,
   };
 }

@@ -353,4 +353,69 @@ describe('Image Draft Service', () => {
       );
     });
   });
+
+  describe('Account draft cleanup', () => {
+    it('should discard all image drafts belonging to a user', () => {
+      const service = createService();
+
+      const drafts = [
+        service.store(userId, image),
+        service.store(userId, image),
+        service.store(userId, image),
+      ];
+
+      service.discardAll(userId);
+
+      for (const draft of drafts) {
+        expect(() => service.get(userId, draft.id)).toThrow(
+          expect.objectContaining({
+            statusCode: 404,
+            code: 'IMAGE_DRAFT_NOT_FOUND',
+          }),
+        );
+      }
+    });
+
+    it('should preserve image drafts belonging to other users', () => {
+      const service = createService();
+
+      const draft = service.store(userId, image);
+
+      const anotherDraft = service.store(anotherUserId, image);
+
+      service.discardAll(userId);
+
+      expect(() => service.get(userId, draft.id)).toThrow();
+
+      expect(service.get(anotherUserId, anotherDraft.id)).toEqual(anotherDraft);
+    });
+
+    it('should support users without image drafts', () => {
+      const service = createService();
+
+      expect(() => service.discardAll(userId)).not.toThrow();
+    });
+
+    it('should support repeated draft cleanup requests', () => {
+      const service = createService();
+
+      service.store(userId, image);
+
+      service.discardAll(userId);
+
+      expect(() => service.discardAll(userId)).not.toThrow();
+    });
+
+    it('should release draft capacity after account cleanup', () => {
+      const service = createService();
+
+      service.store(userId, image);
+      service.store(userId, image);
+      service.store(userId, image);
+
+      service.discardAll(userId);
+
+      expect(() => service.store(userId, image)).not.toThrow();
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assertAccountWritable } from '../account-lock.service.js';
 import { deleteDream, getDream, listDreams, saveDream } from '../dream-box.service.js';
 import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 
@@ -39,13 +40,11 @@ vi.mock('../../models/index.js', () => ({
   Dream: mocks.dream,
   Conversation: mocks.conversation,
   Message: mocks.message,
+  DreamImage: mocks.image,
 }));
 
-vi.mock('../../models/index.js', () => ({
-  Dream: mocks.dream,
-  Conversation: mocks.conversation,
-  Message: mocks.message,
-  DreamImage: mocks.image,
+vi.mock('../account-lock.service.js', () => ({
+  assertAccountWritable: vi.fn(),
 }));
 
 describe('Dream Box Service', () => {
@@ -128,6 +127,8 @@ describe('Dream Box Service', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+
+    vi.mocked(assertAccountWritable).mockResolvedValue(undefined);
 
     vi.useFakeTimers();
     vi.setSystemTime(savedAt);

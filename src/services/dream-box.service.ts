@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { parseStorageEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { Conversation, Dream, DreamImage, Message } from '../models/index.js';
+import { assertAccountWritable } from './account-lock.service.js';
 import { createStorageService } from './storage.service.js';
 import type { ListDreamsInput, SaveDreamInput } from '../schemas/dream-box.schemas.js';
 
@@ -51,6 +52,8 @@ export async function saveDream(userId: string, input: SaveDreamInput) {
   }
 
   return database.transaction(async (transaction) => {
+    await assertAccountWritable(userId, transaction);
+
     const savedAt = new Date();
 
     const dream = await Dream.create(
@@ -176,6 +179,8 @@ export async function deleteDream(
   }
 
   await database.transaction(async (transaction) => {
+    await assertAccountWritable(userId, transaction);
+
     const where = {
       ...savedDreamWhere(userId),
       id: dreamId,
