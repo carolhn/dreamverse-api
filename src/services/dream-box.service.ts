@@ -1,7 +1,11 @@
 import { Op } from 'sequelize';
+import { parseStorageEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
-import { Conversation, Dream, Message } from '../models/index.js';
+import { Conversation, Dream, DreamImage, Message } from '../models/index.js';
 import type { ListDreamsInput, SaveDreamInput } from '../schemas/dream-box.schemas.js';
+import { createStorageService } from './storage.service.js';
+
+type StorageService = Pick<ReturnType<typeof createStorageService>, 'remove'>;
 
 function savedDreamWhere(userId: string) {
   return {
@@ -160,15 +164,50 @@ export async function getDream(userId: string, dreamId: string) {
   return formatDream(dream, messages);
 }
 
-export async function deleteDream(userId: string, dreamId: string): Promise<void> {
-  const deleted = await Dream.destroy({
-    where: {
+export async function deleteDream(
+  userId: string,
+  dreamId: string,
+  storageService?: StorageService,
+): Promise<void> {
+  const database = Dream.sequelize;
+
+  if (!database) {
+    throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');
+  }
+
+  await database.transaction(async (transaction) => {
+    const where = {
       ...savedDreamWhere(userId),
       id: dreamId,
-    },
-  });
+    };
 
-  if (deleted === 0) {
-    throw dreamNotFound();
-  }
+    const dream = await Dream.findOne({
+      where,
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    if (!dream) {
+      throw dreamNotFound();
+    }
+
+    const images = await DreamImage.findAll({
+      where: {
+        dreamId: dream.id,
+      },
+      attributes: ['storageKey'],
+      transaction,
+    });
+
+    if (images.length > 0) {
+      const storage = storageService ?? createStorageService(parseStorageEnv(process.env));
+
+      await storage.remove(images.map((image) => image.storageKey));
+    }
+
+    await Dream.destroy({
+      where,
+      transaction,
+    });
+  });
 }
