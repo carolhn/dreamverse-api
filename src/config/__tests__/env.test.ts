@@ -1,5 +1,13 @@
+import { inspect } from 'util';
 import { describe, expect, it } from 'vitest';
-import { parseAiEnv, parseDatabaseEnv, parseEnv, parseSupabaseEnv } from '../env.js';
+import {
+  parseAiEnv,
+  parseDatabaseEnv,
+  parseEnv,
+  parseSecurityEnv,
+  parseStorageEnv,
+  parseSupabaseEnv,
+} from '../env.js';
 
 describe('parseEnv', () => {
   it('should parse valid environment variables', () => {
@@ -270,5 +278,159 @@ describe('parseAiEnv', () => {
         [field]: value,
       }),
     ).toThrow(`Invalid AI configuration: ${field}`);
+  });
+});
+
+describe('parseSecurityEnv', () => {
+  const validEnvironment = {
+    CORS_ALLOWED_ORIGINS: 'http://localhost:3000,http://localhost:5173',
+  };
+
+  it('should parse security configuration with default values', () => {
+    expect(parseSecurityEnv(validEnvironment)).toEqual({
+      ...validEnvironment,
+      AUTH_RATE_LIMIT_WINDOW_MS: 900_000,
+      AUTH_RATE_LIMIT_MAX: 20,
+      AI_RATE_LIMIT_WINDOW_MS: 60_000,
+      AI_RATE_LIMIT_MAX: 15,
+    });
+  });
+
+  it('should accept custom rate limit configuration', () => {
+    const result = parseSecurityEnv({
+      ...validEnvironment,
+      AUTH_RATE_LIMIT_WINDOW_MS: '60000',
+      AUTH_RATE_LIMIT_MAX: '10',
+      AI_RATE_LIMIT_WINDOW_MS: '30000',
+      AI_RATE_LIMIT_MAX: '5',
+    });
+
+    expect(result).toEqual({
+      ...validEnvironment,
+      AUTH_RATE_LIMIT_WINDOW_MS: 60_000,
+      AUTH_RATE_LIMIT_MAX: 10,
+      AI_RATE_LIMIT_WINDOW_MS: 30_000,
+      AI_RATE_LIMIT_MAX: 5,
+    });
+  });
+
+  it('should accept HTTPS origins', () => {
+    const result = parseSecurityEnv({
+      CORS_ALLOWED_ORIGINS: 'https://dreamverse.example.com',
+    });
+
+    expect(result.CORS_ALLOWED_ORIGINS).toBe('https://dreamverse.example.com');
+  });
+
+  it('should reject missing CORS origins', () => {
+    expect(() => parseSecurityEnv({})).toThrow(
+      'Invalid security configuration: CORS_ALLOWED_ORIGINS',
+    );
+  });
+
+  it.each([
+    '',
+    '*',
+    'invalid-url',
+    'ftp://example.com',
+    'https://example.com/path',
+    'https://example.com?query=value',
+    'https://example.com/',
+    'https://example.com,invalid-url',
+  ])('should reject invalid CORS origins: %s', (origins) => {
+    expect(() =>
+      parseSecurityEnv({
+        CORS_ALLOWED_ORIGINS: origins,
+      }),
+    ).toThrow('Invalid security configuration: CORS_ALLOWED_ORIGINS');
+  });
+
+  it.each([
+    'AUTH_RATE_LIMIT_WINDOW_MS',
+    'AUTH_RATE_LIMIT_MAX',
+    'AI_RATE_LIMIT_WINDOW_MS',
+    'AI_RATE_LIMIT_MAX',
+  ])('should reject invalid rate limit configuration: %s', (field) => {
+    expect(() =>
+      parseSecurityEnv({
+        ...validEnvironment,
+        [field]: '0',
+      }),
+    ).toThrow(`Invalid security configuration: ${field}`);
+  });
+});
+
+describe('Environment sensitive data protection', () => {
+  const secret = 'test-sensitive-credential';
+
+  it.each([
+    {
+      name: 'application',
+      parse: () =>
+        parseEnv({
+          APP_ENV: 'dev',
+          PORT: secret,
+        }),
+      message: 'Invalid application configuration: PORT',
+    },
+    {
+      name: 'database',
+      parse: () =>
+        parseDatabaseEnv({
+          DATABASE_URL: `mysql://user:${secret}@localhost:5433/database`,
+        }),
+      message: 'DATABASE_URL must be a valid PostgreSQL connection URL',
+    },
+    {
+      name: 'Supabase',
+      parse: () =>
+        parseSupabaseEnv({
+          SUPABASE_URL: 'https://example.supabase.co',
+          SUPABASE_PUBLISHABLE_KEY: secret,
+        }),
+      message: 'Invalid Supabase configuration: SUPABASE_PUBLISHABLE_KEY',
+    },
+    {
+      name: 'AI',
+      parse: () =>
+        parseAiEnv({
+          GROQ_API_KEY: secret,
+          CLOUDFLARE_ACCOUNT_ID: 'test-account-id',
+          CLOUDFLARE_API_TOKEN: secret,
+          AI_REQUEST_TIMEOUT_MS: 'invalid',
+        }),
+      message: 'Invalid AI configuration: AI_REQUEST_TIMEOUT_MS',
+    },
+    {
+      name: 'storage',
+      parse: () =>
+        parseStorageEnv({
+          SUPABASE_URL: 'https://example.supabase.co',
+          SUPABASE_SECRET_KEY: secret,
+        }),
+      message: 'Invalid storage configuration: SUPABASE_SECRET_KEY',
+    },
+    {
+      name: 'security',
+      parse: () =>
+        parseSecurityEnv({
+          CORS_ALLOWED_ORIGINS: secret,
+        }),
+      message: 'Invalid security configuration: CORS_ALLOWED_ORIGINS',
+    },
+  ])('should sanitize $name configuration errors', ({ parse, message }) => {
+    expect.assertions(4);
+
+    try {
+      parse();
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+
+      expect(error).toHaveProperty('message', message);
+
+      expect(error).not.toHaveProperty('cause');
+
+      expect(inspect(error, { depth: null })).not.toContain(secret);
+    }
   });
 });
