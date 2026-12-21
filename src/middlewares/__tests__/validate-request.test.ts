@@ -2,7 +2,6 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import * as yup from 'yup';
-
 import { errorHandler } from '../error-handler.js';
 import { validateRequest } from '../validate-request.js';
 

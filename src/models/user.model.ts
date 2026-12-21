@@ -1,10 +1,10 @@
+import { DataTypes, Model } from 'sequelize';
 import type {
   CreationOptional,
   InferAttributes,
   InferCreationAttributes,
   Sequelize,
 } from 'sequelize';
-import { DataTypes, Model } from 'sequelize';
 
 export class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   declare id: string;

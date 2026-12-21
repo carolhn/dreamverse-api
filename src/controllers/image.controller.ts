@@ -1,4 +1,3 @@
-import type { Request, RequestHandler, Response } from 'express';
 import { ValidationError } from 'yup';
 import { AppError } from '../errors/app-error.js';
 import { dreamIdSchema } from '../schemas/dream-box.schemas.js';
@@ -6,6 +5,7 @@ import type { ImageGenerationInput, SaveImageInput } from '../schemas/image.sche
 import type { createDreamImageService } from '../services/dream-image.service.js';
 import type { createImageDraftService } from '../services/image-draft.service.js';
 import type { createImageService } from '../services/image.service.js';
+import type { Request, RequestHandler, Response } from 'express';
 
 type ImageService = ReturnType<typeof createImageService>;
 type ImageDraftService = ReturnType<typeof createImageDraftService>;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseStorageEnv, type StorageEnv } from '../../config/env.js';
+import { parseStorageEnv } from '../../config/env.js';
 import { createStorageService } from '../storage.service.js';
+import type { StorageEnv } from '../../config/env.js';
 
 const mocks = vi.hoisted(() => ({
   createSupabaseAdmin: vi.fn(),

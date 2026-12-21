@@ -1,8 +1,7 @@
+import { AppError } from '../errors/app-error.js';
+import { getAuthenticatedUser } from '../services/auth.service.js';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type { RequestHandler } from 'express';
-
-import { getAuthenticatedUser } from '../services/auth.service.js';
-import { AppError } from '../errors/app-error.js';
 
 declare module 'express-serve-static-core' {
   interface Request {

@@ -1,4 +1,3 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +7,7 @@ import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
 import { registerSchema } from '../../schemas/auth.schemas.js';
 import * as authService from '../../services/auth.service.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   register: vi.fn(),

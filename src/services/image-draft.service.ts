@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-
 import { AppError } from '../errors/app-error.js';
 import type { AiImageResponse } from '../types/ai.types.js';
 

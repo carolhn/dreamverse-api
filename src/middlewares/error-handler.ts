@@ -1,6 +1,5 @@
-import type { ErrorRequestHandler } from 'express';
-
 import { AppError } from '../errors/app-error.js';
+import type { ErrorRequestHandler } from 'express';
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {

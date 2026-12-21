@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import { createDatabase } from '../database.js';
 
 describe('createDatabase', () => {

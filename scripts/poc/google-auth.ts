@@ -1,8 +1,6 @@
 import 'dotenv/config';
-
 import { createClient } from '@supabase/supabase-js';
 import express from 'express';
-
 import { parseSupabaseEnv } from '../../src/config/env.js';
 
 const env = parseSupabaseEnv(process.env);

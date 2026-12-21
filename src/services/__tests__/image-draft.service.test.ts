@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-
-import type { AiImageResponse } from '../../types/ai.types.js';
 import { createImageDraftService } from '../image-draft.service.js';
+import type { AiImageResponse } from '../../types/ai.types.js';
 
 const MINUTE_MS = 60_000;
 const DRAFT_TTL_MS = 30 * MINUTE_MS;

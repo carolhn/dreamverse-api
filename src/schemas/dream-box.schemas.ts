@@ -1,7 +1,8 @@
 import * as yup from 'yup';
+import { dreamInterpretationSchema, interpretDreamSchema } from './dream.schemas.js';
 import type { DreamSource } from '../models/dream.model.js';
 import type { MessageRole } from '../models/message.model.js';
-import { dreamInterpretationSchema, interpretDreamSchema } from './dream.schemas.js';
+
 export type SaveDreamInput = yup.InferType<typeof saveDreamSchema>;
 export type ListDreamsInput = yup.InferType<typeof listDreamsSchema>;
 

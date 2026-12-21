@@ -1,10 +1,10 @@
-import type { AiEnv } from '../config/env.js';
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
-import type { AiMessage, AiResponse } from '../types/ai.types.js';
 import { createAiUsageService } from './ai-usage.service.js';
 import { generateWithCloudflare } from './cloudflare.service.js';
 import { generateWithGroq } from './groq.service.js';
+import type { AiEnv } from '../config/env.js';
+import type { AiMessage, AiResponse } from '../types/ai.types.js';
 
 function canFallback(error: AiProviderError): boolean {
   if (error.type === 'timeout' || error.type === 'network' || error.type === 'invalid_response') {

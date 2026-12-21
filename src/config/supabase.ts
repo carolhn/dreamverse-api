@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-
-import { parseSupabaseEnv, type StorageEnv } from './env.js';
+import { parseSupabaseEnv } from './env.js';
+import type { StorageEnv } from './env.js';
 
 export function createSupabase(environment: NodeJS.ProcessEnv) {
   const env = parseSupabaseEnv(environment);

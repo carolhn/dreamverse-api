@@ -1,8 +1,8 @@
-import type { AiEnv } from '../config/env.js';
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
-import type { AiAudioInput, AiMessage, AiResponse } from '../types/ai.types.js';
 import { requestChatCompletion } from './ai-provider.service.js';
+import type { AiEnv } from '../config/env.js';
+import type { AiAudioInput, AiMessage, AiResponse } from '../types/ai.types.js';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 

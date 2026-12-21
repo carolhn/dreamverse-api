@@ -1,10 +1,10 @@
+import { DataTypes, Model } from 'sequelize';
 import type {
   CreationOptional,
   InferAttributes,
   InferCreationAttributes,
   Sequelize,
 } from 'sequelize';
-import { DataTypes, Model } from 'sequelize';
 
 export class Conversation extends Model<
   InferAttributes<Conversation>,

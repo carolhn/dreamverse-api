@@ -1,8 +1,8 @@
 import { Op } from 'sequelize';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../errors/app-error.js';
-import type { AiImageResponse } from '../../types/ai.types.js';
 import { createDreamImageService } from '../dream-image.service.js';
+import type { AiImageResponse } from '../../types/ai.types.js';
 
 const mocks = vi.hoisted(() => {
   const database = {

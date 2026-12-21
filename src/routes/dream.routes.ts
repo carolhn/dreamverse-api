@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import * as dreamBoxController from '../controllers/dream-box.controller.js';
 import { createDreamController } from '../controllers/dream.controller.js';
 import { createImageController } from '../controllers/image.controller.js';
@@ -8,12 +8,12 @@ import { validateRequest } from '../middlewares/validate-request.js';
 import { saveDreamSchema } from '../schemas/dream-box.schemas.js';
 import { dreamConversationSchema, interpretDreamSchema } from '../schemas/dream.schemas.js';
 import { imageGenerationSchema, saveImageSchema } from '../schemas/image.schemas.js';
-
 import type { createDreamImageService } from '../services/dream-image.service.js';
 import type { createDreamService } from '../services/dream.service.js';
 import type { createImageDraftService } from '../services/image-draft.service.js';
 import type { createImageService } from '../services/image.service.js';
 import type { createTranscriptionService } from '../services/transcription.service.js';
+import type { RequestHandler } from 'express';
 
 type DreamService = ReturnType<typeof createDreamService>;
 type TranscriptionService = ReturnType<typeof createTranscriptionService>;

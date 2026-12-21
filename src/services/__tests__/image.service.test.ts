@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
-
-import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
-import type { AiImageResponse } from '../../types/ai.types.js';
-
 import { generateImageWithCloudflare } from '../cloudflare.service.js';
 import { createImageService } from '../image.service.js';
+import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
+import type { AiImageResponse } from '../../types/ai.types.js';
 
 vi.mock('../cloudflare.service.js', () => ({
   generateImageWithCloudflare: vi.fn(),

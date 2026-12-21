@@ -1,5 +1,4 @@
 import * as yup from 'yup';
-
 import { dreamIdSchema } from './dream-box.schemas.js';
 import { dreamConversationSchema, interpretDreamSchema } from './dream.schemas.js';
 

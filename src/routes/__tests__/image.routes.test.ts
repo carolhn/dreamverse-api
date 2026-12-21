@@ -1,4 +1,3 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +6,10 @@ import { createImageController } from '../../controllers/image.controller.js';
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
 import { dreamIdSchema } from '../../schemas/dream-box.schemas.js';
-import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
+import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
 import type { AiImageResponse } from '../../types/ai.types.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   getAuthenticatedUser: vi.fn(),

@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 import { deleteDream, getDream, listDreams, saveDream } from '../dream-box.service.js';
+import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 
 const mocks = vi.hoisted(() => {
   const database = {

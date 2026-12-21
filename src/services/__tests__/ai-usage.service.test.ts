@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AiEnv } from '../../config/env.js';
 import { parseAiEnv } from '../../config/env.js';
-import type { AiMessage } from '../../types/ai.types.js';
 import { calculateUsageLimit, createAiUsageService } from '../ai-usage.service.js';
+import type { AiEnv } from '../../config/env.js';
+import type { AiMessage } from '../../types/ai.types.js';
 
 describe('calculateUsageLimit', () => {
   it.each([

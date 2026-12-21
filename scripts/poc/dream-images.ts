@@ -1,8 +1,7 @@
 import 'dotenv/config';
-
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import express from 'express';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { parseSupabaseEnv } from '../../src/config/env.js';
 
 const env = parseSupabaseEnv(process.env);

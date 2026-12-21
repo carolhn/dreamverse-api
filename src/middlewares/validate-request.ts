@@ -1,7 +1,7 @@
-import type { RequestHandler } from 'express';
-import { ValidationError, type AnyObjectSchema } from 'yup';
-
+import { ValidationError } from 'yup';
 import { AppError } from '../errors/app-error.js';
+import type { RequestHandler } from 'express';
+import type { AnyObjectSchema } from 'yup';
 
 export function validateRequest(schema: AnyObjectSchema): RequestHandler {
   return async (req, _res, next) => {

@@ -1,11 +1,11 @@
 import { AppError } from '../errors/app-error.js';
+import { conversationReplySchema, dreamInterpretationSchema } from '../schemas/dream.schemas.js';
 import type {
   ConversationReply,
   DreamConversationInput,
   DreamInterpretation,
   InterpretDreamInput,
 } from '../schemas/dream.schemas.js';
-import { conversationReplySchema, dreamInterpretationSchema } from '../schemas/dream.schemas.js';
 import type { createAiService } from './ai.service.js';
 
 type AiService = Pick<ReturnType<typeof createAiService>, 'generate'>;

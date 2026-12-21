@@ -1,5 +1,4 @@
 import { AiProviderError } from '../errors/ai-provider-error.js';
-
 import type { AiProvider, AiResponse } from '../types/ai.types.js';
 
 interface RequestOptions {

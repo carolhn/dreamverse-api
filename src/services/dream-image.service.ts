@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Op, type Transaction } from 'sequelize';
+import { Op } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { Dream, DreamImage } from '../models/index.js';
 import type { createImageDraftService } from './image-draft.service.js';
 import type { createStorageService } from './storage.service.js';
+import type { Transaction } from 'sequelize';
 
 type ImageDraftService = ReturnType<typeof createImageDraftService>;
 type StorageService = ReturnType<typeof createStorageService>;

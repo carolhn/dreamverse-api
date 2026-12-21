@@ -1,6 +1,6 @@
 import 'dotenv/config';
-import Groq from 'groq-sdk';
 import { createReadStream } from 'node:fs';
+import Groq from 'groq-sdk';
 
 const apiKey = process.env.GROQ_API_KEY;
 const model = 'whisper-large-v3-turbo';

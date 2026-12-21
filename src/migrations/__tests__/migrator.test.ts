@@ -1,7 +1,6 @@
 import { Sequelize } from 'sequelize';
 import { SequelizeStorage } from 'umzug';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-
 import { createMigrator } from '../migrator.js';
 
 describe('Database migrator', () => {

@@ -1,9 +1,7 @@
-import type { AiEnv } from '../config/env.js';
 import { AiProviderError } from '../errors/ai-provider-error.js';
-
-import type { AiImageResponse, AiMessage, AiResponse } from '../types/ai.types.js';
-
 import { requestChatCompletion } from './ai-provider.service.js';
+import type { AiEnv } from '../config/env.js';
+import type { AiImageResponse, AiMessage, AiResponse } from '../types/ai.types.js';
 
 const IMAGE_STEPS = 4;
 

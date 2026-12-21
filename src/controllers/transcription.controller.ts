@@ -1,6 +1,6 @@
-import type { RequestHandler } from 'express';
 import { AppError } from '../errors/app-error.js';
 import type { createTranscriptionService } from '../services/transcription.service.js';
+import type { RequestHandler } from 'express';
 
 type TranscriptionService = ReturnType<typeof createTranscriptionService>;
 

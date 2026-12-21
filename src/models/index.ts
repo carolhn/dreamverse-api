@@ -1,10 +1,9 @@
-import type { Sequelize } from 'sequelize';
-
 import { Conversation, conversationModel } from './conversation.model.js';
 import { DreamImage, dreamImageModel } from './dream-image.model.js';
 import { Dream, dreamModel } from './dream.model.js';
 import { Message, messageModel } from './message.model.js';
 import { User, userModel } from './user.model.js';
+import type { Sequelize } from 'sequelize';
 
 export function startModels(sequelize: Sequelize): void {
   userModel(sequelize);

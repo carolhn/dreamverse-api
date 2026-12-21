@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
-import type { AiAudioInput } from '../../types/ai.types.js';
 import { transcribeWithGroq } from '../groq.service.js';
+import type { AiAudioInput } from '../../types/ai.types.js';
 
 describe('Groq Whisper', () => {
   const env = parseAiEnv({

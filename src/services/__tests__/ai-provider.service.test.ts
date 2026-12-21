@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
-
-import type { AiMessage } from '../../types/ai.types.js';
-
 import { generateImageWithCloudflare, generateWithCloudflare } from '../cloudflare.service.js';
 import { generateWithGroq } from '../groq.service.js';
+import type { AiMessage } from '../../types/ai.types.js';
 
 describe('AI providers', () => {
   const env = parseAiEnv({

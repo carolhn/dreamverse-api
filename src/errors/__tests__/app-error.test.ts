@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import { AppError } from '../app-error.js';
 
 describe('AppError', () => {

@@ -1,7 +1,5 @@
 import 'dotenv/config';
-
 import { randomUUID } from 'node:crypto';
-import type { Transaction } from 'sequelize';
 import { Op, QueryTypes } from 'sequelize';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../config/database.js';
@@ -16,10 +14,10 @@ import { User } from '../models/user.model.js';
 import { deleteDream, saveDream } from '../services/dream-box.service.js';
 import { createDreamImageService } from '../services/dream-image.service.js';
 import { createImageDraftService } from '../services/image-draft.service.js';
-
 import type { SaveDreamInput } from '../schemas/dream-box.schemas.js';
 import type { createStorageService } from '../services/storage.service.js';
 import type { AiImageResponse } from '../types/ai.types.js';
+import type { Transaction } from 'sequelize';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
