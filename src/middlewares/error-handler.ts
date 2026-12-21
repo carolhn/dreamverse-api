@@ -3,7 +3,7 @@ import type { ErrorRequestHandler } from 'express';
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {
-    next(error);
+    next(new Error('An unexpected error occurred'));
     return;
   }
 
@@ -29,7 +29,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
     return;
   }
 
-  console.error('Unexpected API error:', error instanceof Error ? error.name : typeof error);
+  console.error('Unexpected API error');
 
   res.status(500).json({
     error: {
