@@ -13,6 +13,7 @@ export function createImageServicesMock() {
       store: vi.fn(),
       get: vi.fn(),
       discard: vi.fn(),
+      discardAll: vi.fn(),
     },
 
     dreamImageService: {
@@ -22,6 +23,12 @@ export function createImageServicesMock() {
       deleteImage: vi.fn(),
     },
   } satisfies ImageServices;
+}
+
+export function createAccountDeletionServiceMock() {
+  return {
+    deleteAccount: vi.fn<(userId: string) => Promise<void>>(),
+  } satisfies Parameters<typeof createApp>[5];
 }
 
 export function createTestApp(
@@ -34,6 +41,14 @@ export function createTestApp(
     AUTH_RATE_LIMIT_MAX: '1000',
     AI_RATE_LIMIT_MAX: '1000',
   }),
+  accountDeletionService = createAccountDeletionServiceMock(),
 ) {
-  return createApp(aiService, transcriptionService, audioUpload, imageServices, securityEnv);
+  return createApp(
+    aiService,
+    transcriptionService,
+    audioUpload,
+    imageServices,
+    securityEnv,
+    accountDeletionService,
+  );
 }
