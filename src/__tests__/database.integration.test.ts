@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { Op, QueryTypes } from 'sequelize';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabase } from '../config/database.js';
 import { parseAiEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
@@ -9,9 +9,10 @@ import { createMigrator } from '../migrations/migrator.js';
 import { Conversation } from '../models/conversation.model.js';
 import { DreamImage } from '../models/dream-image.model.js';
 import { Dream } from '../models/dream.model.js';
-import { AiUsageEntry, startModels } from '../models/index.js';
+import { AccountDeletion, AiUsageEntry, startModels } from '../models/index.js';
 import { Message } from '../models/message.model.js';
 import { User } from '../models/user.model.js';
+import { createAccountDeletionService } from '../services/account-deletion.service.js';
 import { createAiUsageStore } from '../services/ai-usage-store.service.js';
 import { createAiUsageService } from '../services/ai-usage.service.js';
 import { deleteDream, saveDream } from '../services/dream-box.service.js';
@@ -128,7 +129,7 @@ async function createDreamGraph(transaction: Transaction) {
     {
       dreamId: dream.id,
       messageId: message.id,
-      storageKey: `test/${randomUUID()}.jpg`,
+      storageKey: `${user.id}/${dream.id}/${randomUUID()}.jpg`,
       mimeType: 'image/jpeg',
       provider: 'cloudflare',
       model: 'test-image-model',
@@ -285,7 +286,10 @@ describe('Dream Image integration', () => {
     history: [],
   };
 
-  const storageService: ReturnType<typeof createStorageService> = {
+  const storageService: Pick<
+    ReturnType<typeof createStorageService>,
+    'upload' | 'download' | 'remove'
+  > = {
     upload(storageKey, file) {
       if (files.has(storageKey)) {
         return Promise.reject(
@@ -856,5 +860,231 @@ describe('AI Usage integration', () => {
         },
       }),
     ).toBe(1);
+  });
+});
+
+describe('Account Deletion integration', () => {
+  let owner: Awaited<ReturnType<typeof createDreamGraph>>;
+  let anotherUser: Awaited<ReturnType<typeof createDreamGraph>>;
+
+  let userIds: string[] = [];
+
+  const files = new Set<string>();
+
+  const image: AiImageResponse = {
+    provider: 'cloudflare',
+    model: 'test-image-model',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+    mimeType: 'image/jpeg',
+  };
+
+  const storageService = {
+    remove: vi.fn<(storageKeys: string[]) => Promise<void>>(),
+    listUserImageKeys: vi.fn<(userId: string) => Promise<string[]>>(),
+  };
+  const authAdmin = {
+    deleteUser: vi.fn(),
+  };
+
+  let draftService: ReturnType<typeof createImageDraftService>;
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+
+    files.clear();
+
+    userIds = [];
+
+    draftService = createImageDraftService();
+
+    const graphs = await database.transaction(async (transaction) => ({
+      owner: await createDreamGraph(transaction),
+      anotherUser: await createDreamGraph(transaction),
+    }));
+
+    owner = graphs.owner;
+    anotherUser = graphs.anotherUser;
+
+    userIds = [owner.user.id, anotherUser.user.id];
+
+    files.add(owner.image.storageKey);
+
+    files.add(anotherUser.image.storageKey);
+
+    storageService.remove.mockImplementation((storageKeys) => {
+      for (const storageKey of storageKeys) {
+        files.delete(storageKey);
+      }
+
+      return Promise.resolve();
+    });
+
+    storageService.listUserImageKeys.mockImplementation((userId) =>
+      Promise.resolve([...files].filter((storageKey) => storageKey.startsWith(`${userId}/`))),
+    );
+
+    authAdmin.deleteUser.mockResolvedValue({
+      error: null,
+    });
+  });
+
+  afterEach(async () => {
+    try {
+      if (userIds.length > 0) {
+        await User.destroy({
+          where: {
+            id: {
+              [Op.in]: userIds,
+            },
+          },
+        });
+
+        await AccountDeletion.destroy({
+          where: {
+            userId: {
+              [Op.in]: userIds,
+            },
+          },
+        });
+      }
+    } finally {
+      files.clear();
+    }
+  });
+
+  function createService() {
+    return createAccountDeletionService(storageService, draftService, authAdmin);
+  }
+  it('should remove orphan images without affecting another user files', async () => {
+    const orphanKey = `${owner.user.id}/${owner.dream.id}/orphan.jpg`;
+
+    const anotherOrphanKey = `${anotherUser.user.id}/${anotherUser.dream.id}/orphan.jpg`;
+
+    files.add(orphanKey);
+    files.add(anotherOrphanKey);
+
+    const service = createService();
+
+    await service.deleteAccount(owner.user.id);
+
+    expect(files.has(orphanKey)).toBe(false);
+    expect(files.has(owner.image.storageKey)).toBe(false);
+    expect(files.has(anotherOrphanKey)).toBe(true);
+    expect(files.has(anotherUser.image.storageKey)).toBe(true);
+    expect(await User.findByPk(anotherUser.user.id)).not.toBeNull();
+    const deletion = await AccountDeletion.findByPk(owner.user.id);
+    expect(deletion?.completedAt).toBeInstanceOf(Date);
+  });
+
+  it('should delete the account and all associated records', async () => {
+    const service = createService();
+
+    const draft = draftService.store(owner.user.id, image);
+
+    const anotherDraft = draftService.store(anotherUser.user.id, image);
+
+    await service.deleteAccount(owner.user.id);
+
+    expect(await User.findByPk(owner.user.id)).toBeNull();
+    expect(await Dream.findByPk(owner.dream.id)).toBeNull();
+    expect(await Conversation.findByPk(owner.conversation.id)).toBeNull();
+    expect(await Message.findByPk(owner.message.id)).toBeNull();
+    expect(await DreamImage.findByPk(owner.image.id)).toBeNull();
+    expect(files.has(owner.image.storageKey)).toBe(false);
+    expect(() => draftService.get(owner.user.id, draft.id)).toThrow(
+      'Temporary image not found or expired.',
+    );
+
+    const deletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(deletion?.completedAt).toBeInstanceOf(Date);
+    expect(authAdmin.deleteUser).toHaveBeenCalledExactlyOnceWith(owner.user.id, false);
+    expect(await User.findByPk(anotherUser.user.id)).not.toBeNull();
+    expect(await Dream.findByPk(anotherUser.dream.id)).not.toBeNull();
+    expect(await Conversation.findByPk(anotherUser.conversation.id)).not.toBeNull();
+    expect(await Message.findByPk(anotherUser.message.id)).not.toBeNull();
+    expect(await DreamImage.findByPk(anotherUser.image.id)).not.toBeNull();
+    expect(files.has(anotherUser.image.storageKey)).toBe(true);
+    expect(draftService.get(anotherUser.user.id, anotherDraft.id)).toEqual(anotherDraft);
+  });
+
+  it('should preserve account data and allow retry when storage deletion fails', async () => {
+    const service = createService();
+
+    storageService.remove.mockRejectedValueOnce(
+      new AppError('Unable to delete dream images.', 503, 'IMAGE_DELETE_FAILED'),
+    );
+
+    await expect(service.deleteAccount(owner.user.id)).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'ACCOUNT_DELETION_FAILED',
+    });
+
+    expect(await User.findByPk(owner.user.id)).not.toBeNull();
+    expect(await Dream.findByPk(owner.dream.id)).not.toBeNull();
+    expect(await DreamImage.findByPk(owner.image.id)).not.toBeNull();
+    expect(files.has(owner.image.storageKey)).toBe(true);
+    expect(authAdmin.deleteUser).not.toHaveBeenCalled();
+
+    const pendingDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(pendingDeletion).not.toBeNull();
+    expect(pendingDeletion?.completedAt).toBeNull();
+    await expect(service.deleteAccount(owner.user.id)).resolves.toBeUndefined();
+    expect(await User.findByPk(owner.user.id)).toBeNull();
+    expect(files.has(owner.image.storageKey)).toBe(false);
+
+    const completedDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(completedDeletion?.completedAt).toBeInstanceOf(Date);
+  });
+
+  it('should resume pending deletion when authentication account removal fails', async () => {
+    const service = createService();
+
+    authAdmin.deleteUser.mockResolvedValueOnce({
+      error: {
+        code: 'unexpected_failure',
+      },
+    });
+
+    await expect(service.deleteAccount(owner.user.id)).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'ACCOUNT_DELETION_FAILED',
+    });
+
+    expect(await User.findByPk(owner.user.id)).toBeNull();
+    expect(await Dream.findByPk(owner.dream.id)).toBeNull();
+    expect(await DreamImage.findByPk(owner.image.id)).toBeNull();
+    expect(files.has(owner.image.storageKey)).toBe(false);
+
+    const pendingDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(pendingDeletion).not.toBeNull();
+    expect(pendingDeletion?.completedAt).toBeNull();
+    await expect(service.deleteAccount(owner.user.id)).resolves.toBeUndefined();
+
+    const completedDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(completedDeletion?.completedAt).toBeInstanceOf(Date);
+    expect(authAdmin.deleteUser).toHaveBeenCalledTimes(2);
+    expect(storageService.remove).toHaveBeenCalledOnce();
+  });
+
+  it('should not repeat external operations when deletion is already completed', async () => {
+    const service = createService();
+
+    await service.deleteAccount(owner.user.id);
+
+    const firstDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    await expect(service.deleteAccount(owner.user.id)).resolves.toBeUndefined();
+
+    const secondDeletion = await AccountDeletion.findByPk(owner.user.id);
+
+    expect(firstDeletion?.completedAt).toBeInstanceOf(Date);
+    expect(secondDeletion?.completedAt).toEqual(firstDeletion?.completedAt);
+    expect(authAdmin.deleteUser).toHaveBeenCalledOnce();
+    expect(storageService.remove).toHaveBeenCalledOnce();
   });
 });
