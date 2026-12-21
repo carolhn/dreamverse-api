@@ -1,7 +1,9 @@
 import * as yup from 'yup';
+
 export type Env = yup.InferType<typeof envSchema>;
 export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
 export type AiEnv = yup.InferType<typeof aiEnvSchema>;
+export type StorageEnv = yup.InferType<typeof storageEnvSchema>;
 
 const envSchema = yup.object({
   NODE_ENV: yup.string().oneOf(['development', 'test', 'production']).default('development'),
@@ -131,6 +133,15 @@ const aiEnvSchema = yup.object({
   GROQ_AUDIO_SECONDS_PER_HOUR: yup.number().integer().positive().default(1800),
 
   GROQ_AUDIO_SECONDS_PER_DAY: yup.number().integer().positive().default(7200),
+
+  CLOUDFLARE_IMAGE_MODEL: yup
+    .string()
+    .oneOf(['@cf/black-forest-labs/flux-1-schnell'])
+    .default('@cf/black-forest-labs/flux-1-schnell'),
+
+  CLOUDFLARE_IMAGE_TIMEOUT_MS: yup.number().integer().positive().default(60000),
+
+  CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST: yup.number().integer().min(100).default(100),
 });
 
 export function parseAiEnv(environment: NodeJS.ProcessEnv): AiEnv {
@@ -144,6 +155,39 @@ export function parseAiEnv(environment: NodeJS.ProcessEnv): AiEnv {
       const fields = error.inner.map((issue) => issue.path);
 
       throw new Error(`Invalid AI configuration: ${fields.join(', ')}`, { cause: error });
+    }
+
+    throw error;
+  }
+}
+
+const storageEnvSchema = yup.object({
+  SUPABASE_URL: yup.string().url().required(),
+
+  SUPABASE_SECRET_KEY: yup
+    .string()
+    .matches(/^sb_secret_\S+$/)
+    .required(),
+
+  SUPABASE_STORAGE_BUCKET: yup
+    .string()
+    .trim()
+    .matches(/^[a-z0-9][a-z0-9-]{0,62}$/)
+    .default('dreamverse-images')
+    .required(),
+});
+
+export function parseStorageEnv(environment: NodeJS.ProcessEnv): StorageEnv {
+  try {
+    return storageEnvSchema.validateSync(environment, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+  } catch (error) {
+    if (error instanceof yup.ValidationError) {
+      const fields = error.inner.map((issue) => issue.path);
+
+      throw new Error(`Invalid storage configuration: ${fields.join(', ')}`, { cause: error });
     }
 
     throw error;

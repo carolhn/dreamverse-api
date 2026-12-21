@@ -191,6 +191,9 @@ describe('parseAiEnv', () => {
       GROQ_TRANSCRIPTION_REQUESTS_PER_DAY: 100,
       GROQ_AUDIO_SECONDS_PER_HOUR: 1800,
       GROQ_AUDIO_SECONDS_PER_DAY: 7200,
+      CLOUDFLARE_IMAGE_MODEL: '@cf/black-forest-labs/flux-1-schnell',
+      CLOUDFLARE_IMAGE_TIMEOUT_MS: 60000,
+      CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST: 100,
     });
   });
 
@@ -248,6 +251,18 @@ describe('parseAiEnv', () => {
     { field: 'GROQ_TRANSCRIPTION_REQUESTS_PER_DAY', value: '0' },
     { field: 'GROQ_AUDIO_SECONDS_PER_HOUR', value: '0' },
     { field: 'GROQ_AUDIO_SECONDS_PER_DAY', value: 'invalid' },
+    {
+      field: 'CLOUDFLARE_IMAGE_MODEL',
+      value: 'invalid-model',
+    },
+    {
+      field: 'CLOUDFLARE_IMAGE_TIMEOUT_MS',
+      value: '0',
+    },
+    {
+      field: 'CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST',
+      value: '99',
+    },
   ])('should reject invalid $field configuration', ({ field, value }) => {
     expect(() =>
       parseAiEnv({
