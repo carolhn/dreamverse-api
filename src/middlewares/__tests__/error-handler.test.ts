@@ -1,10 +1,9 @@
-import type { Request, Response } from 'express';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../error-handler.js';
+import type { Request, Response } from 'express';
 
 describe('errorHandler', () => {
   it('should handle a known application error', async () => {

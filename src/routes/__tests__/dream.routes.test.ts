@@ -1,11 +1,11 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../app.js';
+import { createTestApp as createApp } from '../../__tests__/helpers/app.js';
 import { AppError } from '../../errors/app-error.js';
-import type { DreamConversationInput } from '../../schemas/dream.schemas.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
+import type { DreamConversationInput } from '../../schemas/dream.schemas.js';
 import type { AiMessage, AiResponse } from '../../types/ai.types.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   getAuthenticatedUser: vi.fn(),

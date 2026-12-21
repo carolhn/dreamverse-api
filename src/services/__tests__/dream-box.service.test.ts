@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 import { deleteDream, getDream, listDreams, saveDream } from '../dream-box.service.js';
+import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 
 const mocks = vi.hoisted(() => {
   const database = {
@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => {
       bulkCreate: vi.fn(),
       findAll: vi.fn(),
     },
+
+    image: {
+      findAll: vi.fn(),
+    },
   };
 });
 
@@ -37,17 +41,28 @@ vi.mock('../../models/index.js', () => ({
   Message: mocks.message,
 }));
 
+vi.mock('../../models/index.js', () => ({
+  Dream: mocks.dream,
+  Conversation: mocks.conversation,
+  Message: mocks.message,
+  DreamImage: mocks.image,
+}));
+
 describe('Dream Box Service', () => {
   const userId = '550e8400-e29b-41d4-a716-446655440001';
   const dreamId = '550e8400-e29b-41d4-a716-446655440002';
   const conversationId = '550e8400-e29b-41d4-a716-446655440003';
-
+  const storageService = {
+    remove: vi.fn<(storageKeys: string[]) => Promise<void>>(),
+  };
   const savedAt = new Date('2026-12-18T12:00:00.000Z');
 
   const transaction = {
     id: 'test-transaction',
+    LOCK: {
+      UPDATE: 'UPDATE',
+    },
   };
-
   const input: SaveDreamInput = {
     content: 'I dreamed that I was falling from a high place.',
     source: 'text',
@@ -147,6 +162,10 @@ describe('Dream Box Service', () => {
     mocks.message.findAll.mockResolvedValue(storedMessages);
 
     mocks.dream.destroy.mockResolvedValue(1);
+
+    mocks.image.findAll.mockResolvedValue([]);
+
+    storageService.remove.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -457,31 +476,97 @@ describe('Dream Box Service', () => {
   });
 
   describe('deleteDream', () => {
-    it('should delete a saved dream belonging to the authenticated user', async () => {
-      await expect(deleteDream(userId, dreamId)).resolves.toBeUndefined();
+    it('should delete a saved dream without images', async () => {
+      await expect(deleteDream(userId, dreamId, storageService)).resolves.toBeUndefined();
+
+      expect(mocks.dream.findOne).toHaveBeenCalledWith({
+        where: {
+          ...ownershipFilter,
+          id: dreamId,
+        },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      expect(mocks.image.findAll).toHaveBeenCalledWith({
+        where: {
+          dreamId,
+        },
+        attributes: ['storageKey'],
+        transaction,
+      });
 
       expect(mocks.dream.destroy).toHaveBeenCalledWith({
         where: {
           ...ownershipFilter,
           id: dreamId,
         },
+        transaction,
       });
+
+      expect(storageService.remove).not.toHaveBeenCalled();
     });
 
-    it('should reject deletion when no saved dream matches the user and ID', async () => {
-      mocks.dream.destroy.mockResolvedValue(0);
+    it('should remove associated images before deleting the dream', async () => {
+      const storageKeys = [`${userId}/${dreamId}/image-1.jpg`, `${userId}/${dreamId}/image-2.png`];
 
-      await expect(deleteDream(userId, dreamId)).rejects.toMatchObject({
+      mocks.image.findAll.mockResolvedValue(
+        storageKeys.map((storageKey) => ({
+          storageKey,
+        })),
+      );
+
+      await deleteDream(userId, dreamId, storageService);
+
+      expect(storageService.remove).toHaveBeenCalledWith(storageKeys);
+
+      expect(mocks.dream.destroy).toHaveBeenCalledTimes(1);
+
+      expect(storageService.remove.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.dream.destroy.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('should not delete the dream when storage removal fails', async () => {
+      mocks.image.findAll.mockResolvedValue([
+        {
+          storageKey: `${userId}/${dreamId}/image.jpg`,
+        },
+      ]);
+
+      const error = new Error('Storage unavailable.');
+
+      storageService.remove.mockRejectedValueOnce(error);
+
+      await expect(deleteDream(userId, dreamId, storageService)).rejects.toThrow(error);
+
+      expect(mocks.dream.destroy).not.toHaveBeenCalled();
+    });
+
+    it('should reject deletion of an inaccessible dream', async () => {
+      mocks.dream.findOne.mockResolvedValue(null);
+
+      await expect(deleteDream(userId, dreamId, storageService)).rejects.toMatchObject({
         statusCode: 404,
         code: 'DREAM_NOT_FOUND',
       });
 
-      expect(mocks.dream.destroy).toHaveBeenCalledWith({
-        where: {
-          ...ownershipFilter,
-          id: dreamId,
-        },
+      expect(mocks.image.findAll).not.toHaveBeenCalled();
+
+      expect(storageService.remove).not.toHaveBeenCalled();
+
+      expect(mocks.dream.destroy).not.toHaveBeenCalled();
+    });
+
+    it('should reject deletion when the database is not initialized', async () => {
+      mocks.dream.sequelize = undefined;
+
+      await expect(deleteDream(userId, dreamId, storageService)).rejects.toMatchObject({
+        statusCode: 500,
+        code: 'DATABASE_NOT_INITIALIZED',
       });
+
+      expect(mocks.database.transaction).not.toHaveBeenCalled();
     });
   });
 });

@@ -3,10 +3,10 @@ import { parseBuffer } from 'music-metadata';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createWav } from '../../__tests__/helpers/audio.js';
-import type { AiEnv } from '../../config/env.js';
 import { parseAiEnv } from '../../config/env.js';
 import { createAudioUploadMiddleware } from '../audio-upload.middleware.js';
 import { errorHandler } from '../error-handler.js';
+import type { AiEnv } from '../../config/env.js';
 
 vi.mock('music-metadata', async (importOriginal) => {
   const actual = await importOriginal<typeof import('music-metadata')>();

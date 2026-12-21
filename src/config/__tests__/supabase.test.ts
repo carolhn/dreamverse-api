@@ -1,11 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
-
-import { createSupabase } from '../supabase.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSupabase, createSupabaseAdmin } from '../supabase.js';
+import type { StorageEnv } from '../env.js';
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(),
 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('createSupabase', () => {
   const environment = {
@@ -35,5 +39,31 @@ describe('createSupabase', () => {
     expect(() => createSupabase({})).toThrow();
 
     expect(createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('createSupabaseAdmin', () => {
+  const environment: StorageEnv = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test_key',
+    SUPABASE_STORAGE_BUCKET: 'dreamverse-images',
+  };
+
+  it('should configure the Supabase admin client', () => {
+    createSupabaseAdmin(environment);
+
+    expect(createClient).toHaveBeenCalledOnce();
+
+    expect(createClient).toHaveBeenCalledWith(
+      environment.SUPABASE_URL,
+      environment.SUPABASE_SECRET_KEY,
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+          detectSessionInUrl: false,
+        },
+      },
+    );
   });
 });

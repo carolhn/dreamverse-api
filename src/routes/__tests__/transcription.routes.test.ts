@@ -1,15 +1,15 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import multer from 'multer';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestApp as createApp } from '../../__tests__/helpers/app.js';
 import { createWav } from '../../__tests__/helpers/audio.js';
-import { createApp } from '../../app.js';
-import type { AiEnv } from '../../config/env.js';
 import { parseAiEnv } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
 import { createAudioUploadMiddleware } from '../../middlewares/audio-upload.middleware.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
+import type { AiEnv } from '../../config/env.js';
 import type { AiAudioInput } from '../../types/ai.types.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   getAuthenticatedUser: vi.fn(),

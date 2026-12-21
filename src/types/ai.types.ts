@@ -23,3 +23,10 @@ export interface AiAudioInput {
   buffer: Buffer;
   mimeType: string;
 }
+
+export interface AiImageResponse {
+  provider: 'cloudflare';
+  model: string;
+  buffer: Buffer;
+  mimeType: 'image/jpeg' | 'image/png';
+}

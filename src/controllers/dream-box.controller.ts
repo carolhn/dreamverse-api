@@ -1,13 +1,11 @@
-import type { Request, RequestHandler } from 'express';
-import { ValidationError, type Schema } from 'yup';
+import { ValidationError } from 'yup';
 import { AppError } from '../errors/app-error.js';
-import {
-  dreamIdSchema,
-  listDreamsSchema,
-  type SaveDreamInput,
-} from '../schemas/dream-box.schemas.js';
+import { dreamIdSchema, listDreamsSchema } from '../schemas/dream-box.schemas.js';
 import { syncUserProfile } from '../services/auth.service.js';
 import * as dreamBoxService from '../services/dream-box.service.js';
+import type { SaveDreamInput } from '../schemas/dream-box.schemas.js';
+import type { Request, RequestHandler } from 'express';
+import type { Schema } from 'yup';
 
 function requireUser(req: Request) {
   if (!req.authUser) {

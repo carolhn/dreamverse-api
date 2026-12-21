@@ -1,8 +1,6 @@
-import type { RequestHandler } from 'express';
-
 import type { DreamConversationInput, InterpretDreamInput } from '../schemas/dream.schemas.js';
-
 import type { createDreamService } from '../services/dream.service.js';
+import type { RequestHandler } from 'express';
 
 type DreamService = ReturnType<typeof createDreamService>;
 

@@ -1,0 +1,354 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseStorageEnv } from '../../config/env.js';
+import { createStorageService } from '../storage.service.js';
+import type { StorageEnv } from '../../config/env.js';
+
+const mocks = vi.hoisted(() => ({
+  createSupabaseAdmin: vi.fn(),
+  from: vi.fn(),
+  upload: vi.fn(),
+  download: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock('../../config/supabase.js', () => ({
+  createSupabaseAdmin: mocks.createSupabaseAdmin,
+}));
+
+describe('Storage Service', () => {
+  const env: StorageEnv = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test_key',
+    SUPABASE_STORAGE_BUCKET: 'dreamverse-images',
+  };
+
+  const storageKey = 'user-id/dream-id/image.jpg';
+
+  const image = {
+    buffer: Buffer.from('dream-image'),
+    mimeType: 'image/jpeg' as const,
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+
+    mocks.createSupabaseAdmin.mockReturnValue({
+      storage: {
+        from: mocks.from,
+      },
+    });
+
+    mocks.from.mockReturnValue({
+      upload: mocks.upload,
+      download: mocks.download,
+      remove: mocks.remove,
+    });
+  });
+
+  describe('Initialization', () => {
+    it('should initialize the Supabase admin client', () => {
+      createStorageService(env);
+
+      expect(mocks.createSupabaseAdmin).toHaveBeenCalledWith(env);
+    });
+
+    it('should select the configured storage bucket', () => {
+      createStorageService(env);
+
+      expect(mocks.from).toHaveBeenCalledWith('dreamverse-images');
+    });
+  });
+
+  describe('Upload image', () => {
+    it('should upload a JPEG image', async () => {
+      mocks.upload.mockResolvedValue({
+        data: { path: storageKey },
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await service.upload(storageKey, image);
+
+      expect(mocks.upload).toHaveBeenCalledWith(storageKey, image.buffer, {
+        contentType: 'image/jpeg',
+        cacheControl: '0',
+        upsert: false,
+      });
+    });
+
+    it('should upload a PNG image', async () => {
+      const pngKey = 'user-id/dream-id/image.png';
+
+      mocks.upload.mockResolvedValue({
+        data: { path: pngKey },
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await service.upload(pngKey, {
+        buffer: image.buffer,
+        mimeType: 'image/png',
+      });
+
+      expect(mocks.upload).toHaveBeenCalledWith(pngKey, image.buffer, {
+        contentType: 'image/png',
+        cacheControl: '0',
+        upsert: false,
+      });
+    });
+
+    it('should handle storage upload errors', async () => {
+      mocks.upload.mockResolvedValue({
+        data: null,
+        error: { message: 'Upload failed' },
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.upload(storageKey, image)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_UPLOAD_FAILED',
+      });
+    });
+
+    it('should handle unexpected upload failures', async () => {
+      mocks.upload.mockRejectedValue(new Error('Connection failed'));
+
+      const service = createStorageService(env);
+
+      await expect(service.upload(storageKey, image)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_UPLOAD_FAILED',
+      });
+    });
+  });
+
+  describe('Download image', () => {
+    it('should download an image as a Buffer', async () => {
+      mocks.download.mockResolvedValue({
+        data: new Blob(['dream-image'], {
+          type: 'image/jpeg',
+        }),
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      const result = await service.download(storageKey);
+
+      expect(mocks.download).toHaveBeenCalledWith(storageKey);
+      expect(Buffer.isBuffer(result)).toBe(true);
+      expect(result).toEqual(image.buffer);
+    });
+
+    it('should handle storage download errors', async () => {
+      mocks.download.mockResolvedValue({
+        data: null,
+        error: { message: 'Download failed' },
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.download(storageKey)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_DOWNLOAD_FAILED',
+      });
+    });
+
+    it('should reject missing image data', async () => {
+      mocks.download.mockResolvedValue({
+        data: null,
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.download(storageKey)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_DOWNLOAD_FAILED',
+      });
+    });
+
+    it('should handle unexpected download failures', async () => {
+      mocks.download.mockRejectedValue(new Error('Connection failed'));
+
+      const service = createStorageService(env);
+
+      await expect(service.download(storageKey)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_DOWNLOAD_FAILED',
+      });
+    });
+  });
+
+  describe('Delete images', () => {
+    it('should remove an image', async () => {
+      mocks.remove.mockResolvedValue({
+        data: [],
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await service.remove([storageKey]);
+
+      expect(mocks.remove).toHaveBeenCalledWith([storageKey]);
+    });
+
+    it('should remove multiple images', async () => {
+      const storageKeys = [storageKey, 'user-id/dream-id/second-image.png'];
+
+      mocks.remove.mockResolvedValue({
+        data: [],
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await service.remove(storageKeys);
+
+      expect(mocks.remove).toHaveBeenCalledWith(storageKeys);
+    });
+
+    it('should skip storage requests when no images are provided', async () => {
+      const service = createStorageService(env);
+
+      await service.remove([]);
+
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
+
+    it('should handle storage deletion errors', async () => {
+      mocks.remove.mockResolvedValue({
+        data: null,
+        error: { message: 'Delete failed' },
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.remove([storageKey])).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_DELETE_FAILED',
+      });
+    });
+
+    it('should handle unexpected deletion failures', async () => {
+      mocks.remove.mockRejectedValue(new Error('Connection failed'));
+
+      const service = createStorageService(env);
+
+      await expect(service.remove([storageKey])).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_DELETE_FAILED',
+      });
+    });
+  });
+});
+
+describe('parseStorageEnv', () => {
+  const validEnvironment = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test_key',
+    SUPABASE_STORAGE_BUCKET: 'dreamverse-images',
+  };
+
+  it('should parse valid storage environment variables', () => {
+    expect(parseStorageEnv(validEnvironment)).toEqual(validEnvironment);
+  });
+
+  it('should use the default storage bucket', () => {
+    const result = parseStorageEnv({
+      SUPABASE_URL: validEnvironment.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: validEnvironment.SUPABASE_SECRET_KEY,
+    });
+
+    expect(result.SUPABASE_STORAGE_BUCKET).toBe('dreamverse-images');
+  });
+
+  it('should accept a custom storage bucket', () => {
+    const result = parseStorageEnv({
+      ...validEnvironment,
+      SUPABASE_STORAGE_BUCKET: 'dreamverse-test-images',
+    });
+
+    expect(result.SUPABASE_STORAGE_BUCKET).toBe('dreamverse-test-images');
+  });
+
+  it('should ignore unrelated environment variables', () => {
+    const result = parseStorageEnv({
+      ...validEnvironment,
+      NODE_ENV: 'development',
+      PORT: '3333',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test_key',
+    });
+
+    expect(result).toEqual(validEnvironment);
+  });
+
+  it.each(['SUPABASE_URL', 'SUPABASE_SECRET_KEY'])('should reject missing %s', (field) => {
+    expect(() =>
+      parseStorageEnv({
+        ...validEnvironment,
+        [field]: undefined,
+      }),
+    ).toThrow(`Invalid storage configuration: ${field}`);
+  });
+
+  it.each(['', 'invalid-url'])('should reject an invalid storage URL: %s', (url) => {
+    expect(() =>
+      parseStorageEnv({
+        ...validEnvironment,
+        SUPABASE_URL: url,
+      }),
+    ).toThrow('SUPABASE_URL');
+  });
+
+  it.each(['', 'invalid-key', 'sb_publishable_test_key', 'sb_secret_', 'sb_secret_invalid key'])(
+    'should reject an invalid storage secret key: %s',
+    (key) => {
+      expect(() =>
+        parseStorageEnv({
+          ...validEnvironment,
+          SUPABASE_SECRET_KEY: key,
+        }),
+      ).toThrow('SUPABASE_SECRET_KEY');
+    },
+  );
+
+  it.each([
+    '',
+    'DreamVerse',
+    'dreamverse images',
+    'dreamverse/images',
+    '-dreamverse',
+    'dreamverse_images',
+    'a'.repeat(64),
+  ])('should reject an invalid storage bucket: %s', (bucket) => {
+    expect(() =>
+      parseStorageEnv({
+        ...validEnvironment,
+        SUPABASE_STORAGE_BUCKET: bucket,
+      }),
+    ).toThrow('SUPABASE_STORAGE_BUCKET');
+  });
+
+  it('should report multiple invalid configuration fields', () => {
+    expect(() =>
+      parseStorageEnv({
+        SUPABASE_URL: 'invalid-url',
+        SUPABASE_SECRET_KEY: 'invalid-key',
+      }),
+    ).toThrow('Invalid storage configuration: SUPABASE_URL, SUPABASE_SECRET_KEY');
+  });
+
+  it('should not expose credentials in validation errors', () => {
+    expect(() =>
+      parseStorageEnv({
+        ...validEnvironment,
+        SUPABASE_SECRET_KEY: 'invalid-private-credential',
+      }),
+    ).toThrow(/^Invalid storage configuration: SUPABASE_SECRET_KEY$/);
+  });
+});

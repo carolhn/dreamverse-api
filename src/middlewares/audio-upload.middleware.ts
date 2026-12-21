@@ -1,8 +1,8 @@
-import type { RequestHandler } from 'express';
 import multer from 'multer';
 import { parseBuffer } from 'music-metadata';
-import type { AiEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
+import type { AiEnv } from '../config/env.js';
+import type { RequestHandler } from 'express';
 
 declare module 'express-serve-static-core' {
   interface Request {

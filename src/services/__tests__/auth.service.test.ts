@@ -1,6 +1,4 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import {
   forgotPassword,
   getAuthenticatedUser,
@@ -11,6 +9,7 @@ import {
   resetPassword,
   syncUserProfile,
 } from '../auth.service.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 const mocks = vi.hoisted(() => ({
   auth: {

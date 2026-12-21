@@ -1,5 +1,4 @@
 import { Sequelize } from 'sequelize';
-
 import { parseDatabaseEnv } from './env.js';
 
 export function createDatabase(environment: NodeJS.ProcessEnv) {

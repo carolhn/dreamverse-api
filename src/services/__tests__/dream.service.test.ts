@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../errors/app-error.js';
+import { createDreamService } from '../dream.service.js';
 import type { DreamConversationInput, DreamInterpretation } from '../../schemas/dream.schemas.js';
 import type { AiMessage, AiResponse } from '../../types/ai.types.js';
-import { createDreamService } from '../dream.service.js';
 
 describe('Dream Service', () => {
   const input = {

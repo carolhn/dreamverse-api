@@ -1,5 +1,5 @@
-import type { QueryInterface } from 'sequelize';
 import { DataTypes, Sequelize } from 'sequelize';
+import type { QueryInterface } from 'sequelize';
 
 type MigrationContext = {
   context: QueryInterface;

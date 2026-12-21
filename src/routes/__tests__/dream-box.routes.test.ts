@@ -1,15 +1,15 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../app.js';
+import { createTestApp as createApp } from '../../__tests__/helpers/app.js';
 import * as dreamBoxController from '../../controllers/dream-box.controller.js';
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
-import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
 import { listDreamsSchema } from '../../schemas/dream-box.schemas.js';
 import * as authService from '../../services/auth.service.js';
 import * as dreamBoxService from '../../services/dream-box.service.js';
+import type { SaveDreamInput } from '../../schemas/dream-box.schemas.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   getAuthenticatedUser: vi.fn(),

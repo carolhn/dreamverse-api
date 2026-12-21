@@ -1,13 +1,13 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../../app.js';
+import { createTestApp as createApp } from '../../__tests__/helpers/app.js';
 import { getMe } from '../../controllers/auth.controller.js';
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
 import { registerSchema } from '../../schemas/auth.schemas.js';
 import * as authService from '../../services/auth.service.js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   register: vi.fn(),

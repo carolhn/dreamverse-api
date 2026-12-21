@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AiEnv } from '../../config/env.js';
 import { parseAiEnv } from '../../config/env.js';
-import type { AiMessage } from '../../types/ai.types.js';
 import { calculateUsageLimit, createAiUsageService } from '../ai-usage.service.js';
+import type { AiEnv } from '../../config/env.js';
+import type { AiMessage } from '../../types/ai.types.js';
 
 describe('calculateUsageLimit', () => {
   it.each([
@@ -457,6 +457,102 @@ describe('AI Usage Service', () => {
       expect(service.reserveTranscription(30)).toBe(false);
 
       expect(service.reserve('cloudflare', messages)).not.toBeNull();
+    });
+  });
+
+  describe('Image generation usage limits', () => {
+    it('should reserve resources for image generation', () => {
+      const service = createService();
+
+      expect(service.reserveImage()).toBe(true);
+    });
+
+    it('should enforce the daily image generation quota', () => {
+      const service = createService();
+
+      for (let index = 0; index < 90; index++) {
+        expect(service.reserveImage()).toBe(true);
+      }
+
+      expect(service.reserveImage()).toBe(false);
+    });
+
+    it('should respect the configured neuron cost per image', () => {
+      const service = createService({
+        AI_USAGE_LIMIT_PERCENTAGE: 100,
+        CLOUDFLARE_NEURONS_PER_DAY: 400,
+        CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST: 200,
+      });
+
+      expect(service.reserveImage()).toBe(true);
+      expect(service.reserveImage()).toBe(true);
+      expect(service.reserveImage()).toBe(false);
+    });
+
+    it('should reject text generation when images exhaust the Cloudflare quota', () => {
+      const service = createService({
+        AI_USAGE_LIMIT_PERCENTAGE: 100,
+        CLOUDFLARE_NEURONS_PER_DAY: 100,
+      });
+
+      expect(service.reserveImage()).toBe(true);
+
+      expect(service.reserve('cloudflare', messages)).toBeNull();
+    });
+
+    it('should reject image generation when text consumes the available Cloudflare quota', () => {
+      const service = createService({
+        AI_USAGE_LIMIT_PERCENTAGE: 100,
+        CLOUDFLARE_NEURONS_PER_DAY: 100,
+      });
+
+      expect(service.reserve('cloudflare', messages)).not.toBeNull();
+
+      expect(service.reserveImage()).toBe(false);
+    });
+
+    it('should restore image quota on the next UTC day', () => {
+      timestamp = Date.UTC(2026, 11, 21, 23, 59, 30);
+
+      const service = createService({
+        AI_USAGE_LIMIT_PERCENTAGE: 100,
+        CLOUDFLARE_NEURONS_PER_DAY: 100,
+      });
+
+      expect(service.reserveImage()).toBe(true);
+      expect(service.reserveImage()).toBe(false);
+
+      timestamp += 30_000;
+
+      expect(service.reserveImage()).toBe(true);
+    });
+
+    it('should manage Cloudflare image and Groq quotas independently', () => {
+      const service = createService({
+        AI_USAGE_LIMIT_PERCENTAGE: 100,
+        CLOUDFLARE_NEURONS_PER_DAY: 100,
+      });
+
+      expect(service.reserveImage()).toBe(true);
+      expect(service.reserveImage()).toBe(false);
+
+      expect(service.reserve('groq', messages)).not.toBeNull();
+      expect(service.reserveTranscription(30)).toBe(true);
+    });
+
+    it('should preserve Groq rolling minute usage across midnight', () => {
+      timestamp = Date.UTC(2026, 11, 21, 23, 59, 30);
+
+      const service = createService();
+
+      for (let index = 0; index < 9; index++) {
+        expect(service.reserve('groq', messages)).not.toBeNull();
+      }
+
+      timestamp += 30_000;
+
+      expect(service.reserveImage()).toBe(true);
+      expect(service.reserve('groq', messages)).toBeNull();
     });
   });
 });

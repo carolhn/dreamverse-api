@@ -1,14 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
-
-import type { AiEnv } from '../../config/env.js';
-import type { AiMessage, AiResponse } from '../../types/ai.types.js';
-
 import { createAiService } from '../ai.service.js';
 import { generateWithCloudflare } from '../cloudflare.service.js';
 import { generateWithGroq } from '../groq.service.js';
+import type { AiEnv } from '../../config/env.js';
+import type { AiMessage, AiResponse } from '../../types/ai.types.js';
 
 vi.mock('../groq.service.js', () => ({
   generateWithGroq: vi.fn(),
