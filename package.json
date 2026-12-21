@@ -18,7 +18,8 @@
     "db:check": "tsx scripts/db/check-connection.ts",
     "db:migrate": "tsx scripts/db/migrate.ts up",
     "db:migrate:undo": "tsx scripts/db/migrate.ts down",
-    "db:migrate:status": "tsx scripts/db/migrate.ts status"
+    "db:migrate:status": "tsx scripts/db/migrate.ts status",
+    "db:retry-account-deletions": "tsx scripts/db/retry-account-deletions.ts"
   },
   "repository": {
     "type": "git",
