@@ -140,6 +140,35 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
     };
   }
 
+  function reserveImage(): boolean {
+    const timestamp = now();
+
+    const minuteStart = timestamp - MINUTE_MS;
+    const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
+
+    entries = entries.filter(
+      (entry) => entry.timestamp >= dayStart || entry.timestamp > minuteStart,
+    );
+
+    const dailyEntries = entries.filter(
+      (entry) => entry.provider === 'cloudflare' && entry.timestamp >= dayStart,
+    );
+
+    const estimatedUnits = env.CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST;
+
+    if (sumUnits(dailyEntries) + estimatedUnits > limits.cloudflareNeuronsPerDay) {
+      return false;
+    }
+
+    entries.push({
+      provider: 'cloudflare',
+      timestamp,
+      units: estimatedUnits,
+    });
+
+    return true;
+  }
+
   function reserveTranscription(durationSeconds: number): boolean {
     if (
       !Number.isFinite(durationSeconds) ||
@@ -191,5 +220,6 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
   return {
     reserve,
     reserveTranscription,
+    reserveImage,
   };
 }
