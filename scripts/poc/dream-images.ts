@@ -1,6 +1,6 @@
+import { createClient } from '@supabase/supabase-js';
 import 'dotenv/config';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createClient } from '@supabase/supabase-js';
 import express from 'express';
 import { parseSupabaseEnv } from '../../src/config/env.js';
 
@@ -51,10 +51,6 @@ async function testDreamImages(accessToken: string) {
     console.log(`${method} ${path}: HTTP ${response.status}`);
 
     if (response.status !== expectedStatus) {
-      const result: unknown = await response.json().catch(() => null);
-
-      console.error('Unexpected response:', result);
-
       throw new Error(`Expected HTTP ${expectedStatus}, received ${response.status}.`);
     }
 
@@ -267,9 +263,8 @@ app.get('/auth/callback', async (req, res) => {
     await testDreamImages(data.session.access_token);
 
     res.send('Dream image flow completed successfully. You may close this page.');
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Unexpected POC failure.');
-
+  } catch {
+    console.error('DreamVerse image POC failed.');
     res.status(500).send('Dream image flow failed.');
   }
 });
