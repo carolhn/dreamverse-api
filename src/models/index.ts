@@ -1,3 +1,4 @@
+import { AiUsageEntry, aiUsageModel } from './ai-usage.model.js';
 import { Conversation, conversationModel } from './conversation.model.js';
 import { DreamImage, dreamImageModel } from './dream-image.model.js';
 import { Dream, dreamModel } from './dream.model.js';
@@ -11,6 +12,7 @@ export function startModels(sequelize: Sequelize): void {
   conversationModel(sequelize);
   messageModel(sequelize);
   dreamImageModel(sequelize);
+  aiUsageModel(sequelize);
 
   User.hasMany(Dream, {
     foreignKey: 'userId',
@@ -83,4 +85,4 @@ export function startModels(sequelize: Sequelize): void {
   });
 }
 
-export { Conversation, Dream, DreamImage, Message, User };
+export { AiUsageEntry, Conversation, Dream, DreamImage, Message, User };

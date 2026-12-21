@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { Sequelize } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Conversation, Dream, DreamImage, Message, startModels, User } from '../index.js';
+import {
+  AiUsageEntry,
+  Conversation,
+  Dream,
+  DreamImage,
+  Message,
+  startModels,
+  User,
+} from '../index.js';
+import type { AiUsageScope } from '../ai-usage.model.js';
 
 describe('Database models', () => {
   const database = new Sequelize('postgresql://test:test@localhost:5432/dreamverse_test', {
@@ -24,6 +33,7 @@ describe('Database models', () => {
       [Conversation, 'conversations'],
       [Message, 'messages'],
       [DreamImage, 'dream_images'],
+      [AiUsageEntry, 'ai_usage'],
     ] as const)('should initialize the %s model', (model, tableName) => {
       expect(model.getTableName()).toBe(tableName);
       expect(model.sequelize).toBe(database);
@@ -157,6 +167,99 @@ describe('Database models', () => {
       const attributes = DreamImage.getAttributes();
 
       expect(attributes.messageId.allowNull).toBe(true);
+    });
+  });
+
+  describe('AiUsageEntry model', () => {
+    it('should generate a UUID automatically', () => {
+      const entry = AiUsageEntry.build({
+        scope: 'groq_text',
+        units: 100,
+        reservedAt: new Date(),
+      });
+
+      expect(entry.id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+    });
+
+    it('should require usage scope, units and reservation date', () => {
+      const attributes = AiUsageEntry.getAttributes();
+
+      expect(attributes.scope.allowNull).toBe(false);
+      expect(attributes.units.allowNull).toBe(false);
+      expect(attributes.reservedAt.allowNull).toBe(false);
+    });
+
+    it('should map reservation date to the correct database column', () => {
+      const attributes = AiUsageEntry.getAttributes();
+
+      expect(attributes.reservedAt.field).toBe('reserved_at');
+    });
+
+    it.each(['groq_text', 'groq_transcription', 'cloudflare'] as const)(
+      'should accept the %s usage scope',
+      async (scope) => {
+        const entry = AiUsageEntry.build({
+          scope,
+          units: 100,
+          reservedAt: new Date(),
+        });
+
+        await expect(entry.validate()).resolves.toBeDefined();
+      },
+    );
+
+    it('should accept zero usage units', async () => {
+      const entry = AiUsageEntry.build({
+        scope: 'groq_text',
+        units: 0,
+        reservedAt: new Date(),
+      });
+
+      await expect(entry.validate()).resolves.toBeDefined();
+    });
+
+    it('should reject invalid usage scopes', async () => {
+      const entry = AiUsageEntry.build({
+        scope: 'invalid' as AiUsageScope,
+        units: 100,
+        reservedAt: new Date(),
+      });
+
+      await expect(entry.validate()).rejects.toMatchObject({
+        name: 'SequelizeValidationError',
+      });
+    });
+
+    it.each([-1, -100, 1.5])('should reject invalid usage units: %s', async (units) => {
+      const entry = AiUsageEntry.build({
+        scope: 'cloudflare',
+        units,
+        reservedAt: new Date(),
+      });
+
+      await expect(entry.validate()).rejects.toMatchObject({
+        name: 'SequelizeValidationError',
+      });
+    });
+
+    it('should not include automatic timestamps', () => {
+      const attributes = AiUsageEntry.getAttributes();
+
+      expect(attributes).not.toHaveProperty('createdAt');
+      expect(attributes).not.toHaveProperty('updatedAt');
+    });
+
+    it('should register the usage lookup index', () => {
+      expect(AiUsageEntry.options.indexes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'ai_usage_scope_reserved_at',
+            fields: ['scope', 'reserved_at'],
+          }),
+        ]),
+      );
     });
   });
 
