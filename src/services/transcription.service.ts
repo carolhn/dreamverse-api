@@ -24,7 +24,7 @@ export function createTranscriptionService(env: AiEnv, usageService: AiUsageServ
       );
     }
 
-    const reserved = usageService.reserveTranscription(durationSeconds);
+    const reserved = await usageService.reserveTranscription(durationSeconds);
 
     if (!reserved) {
       throw new AppError(

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryAiUsageStore } from '../../__tests__/helpers/ai-usage-store.js';
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
+import { AppError } from '../../errors/app-error.js';
 import { createAiUsageService } from '../ai-usage.service.js';
 import { transcribeWithGroq } from '../groq.service.js';
 import { createTranscriptionService } from '../transcription.service.js';
@@ -24,7 +26,7 @@ describe('Transcription Service', () => {
 
   const transcription = 'Sonhei que estava caindo e alguém me segurou.';
 
-  const reserveTranscription = vi.fn<(durationSeconds: number) => boolean>();
+  const reserveTranscription = vi.fn<(durationSeconds: number) => Promise<boolean>>();
 
   const groqMock = vi.mocked(transcribeWithGroq);
 
@@ -35,7 +37,7 @@ describe('Transcription Service', () => {
   beforeEach(() => {
     vi.resetAllMocks();
 
-    reserveTranscription.mockReturnValue(true);
+    reserveTranscription.mockResolvedValue(true);
     groqMock.mockResolvedValue(transcription);
   });
 
@@ -100,7 +102,7 @@ describe('Transcription Service', () => {
 
   describe('Usage limits', () => {
     it('should reject transcription when the local quota is exhausted', async () => {
-      reserveTranscription.mockReturnValueOnce(false);
+      reserveTranscription.mockResolvedValueOnce(false);
 
       await expect(service.transcribe(audio, 30)).rejects.toMatchObject({
         statusCode: 429,
@@ -127,7 +129,10 @@ describe('Transcription Service', () => {
         GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE: 2,
       };
 
-      const usageService = createAiUsageService(limitedEnv, () => Date.UTC(2026, 11, 17));
+      const usageService = createAiUsageService(
+        limitedEnv,
+        createMemoryAiUsageStore(() => Date.UTC(2026, 11, 17)),
+      );
 
       const limitedService = createTranscriptionService(limitedEnv, usageService);
 
@@ -186,6 +191,22 @@ describe('Transcription Service', () => {
       groqMock.mockRejectedValueOnce(error);
 
       await expect(service.transcribe(audio, 30)).rejects.toBe(error);
+    });
+  });
+
+  describe('Usage persistence failures', () => {
+    it('should not call Groq when transcription usage reservation fails', async () => {
+      reserveTranscription.mockRejectedValueOnce(
+        new AppError('AI usage control is temporarily unavailable.', 503, 'AI_USAGE_UNAVAILABLE'),
+      );
+
+      await expect(service.transcribe(audio, 30)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'AI_USAGE_UNAVAILABLE',
+      });
+
+      expect(reserveTranscription).toHaveBeenCalledWith(30);
+      expect(groqMock).not.toHaveBeenCalled();
     });
   });
 });

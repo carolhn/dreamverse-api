@@ -1,9 +1,12 @@
+import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
-import { authRouter } from './routes/auth.routes.js';
+import { createAuthRouter } from './routes/auth.routes.js';
 import { createDreamRouter } from './routes/dream.routes.js';
 import { createDreamService } from './services/dream.service.js';
+import type { SecurityEnv } from './config/env.js';
 import type { ImageServices } from './routes/dream.routes.js';
 import type { createAiService } from './services/ai.service.js';
 import type { createTranscriptionService } from './services/transcription.service.js';
@@ -17,18 +20,34 @@ export function createApp(
   transcriptionService: TranscriptionService,
   audioUpload: RequestHandler,
   imageServices: ImageServices,
+  securityEnv: SecurityEnv,
 ) {
   const app = express();
 
   const dreamService = createDreamService(aiService);
 
+  const allowedOrigins = securityEnv.CORS_ALLOWED_ORIGINS.split(',').map((origin) => origin.trim());
+
+  app.disable('x-powered-by');
+
+  app.use(helmet());
+
+  app.use(
+    cors({
+      origin: allowedOrigins,
+      methods: ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      credentials: false,
+    }),
+  );
+
   app.use(express.json());
 
-  app.use('/auth', authRouter);
+  app.use('/auth', createAuthRouter(securityEnv));
 
   app.use(
     '/dreams',
-    createDreamRouter(dreamService, transcriptionService, audioUpload, imageServices),
+    createDreamRouter(dreamService, transcriptionService, audioUpload, imageServices, securityEnv),
   );
 
   app.use(notFound);

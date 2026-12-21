@@ -1,10 +1,12 @@
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
-import { createAiUsageService } from './ai-usage.service.js';
 import { generateWithCloudflare } from './cloudflare.service.js';
 import { generateWithGroq } from './groq.service.js';
 import type { AiEnv } from '../config/env.js';
 import type { AiMessage, AiResponse } from '../types/ai.types.js';
+import type { createAiUsageService } from './ai-usage.service.js';
+
+type AiUsageService = Pick<ReturnType<typeof createAiUsageService>, 'reserve'>;
 
 function canFallback(error: AiProviderError): boolean {
   if (error.type === 'timeout' || error.type === 'network' || error.type === 'invalid_response') {
@@ -36,7 +38,7 @@ function validateMessages(messages: AiMessage[], maxInputChars: number): void {
   }
 }
 
-export function createAiService(env: AiEnv, usageService = createAiUsageService(env)) {
+export function createAiService(env: AiEnv, usageService: AiUsageService) {
   const providers = [
     {
       name: 'groq',
@@ -54,7 +56,7 @@ export function createAiService(env: AiEnv, usageService = createAiUsageService(
     let providerUnavailable = false;
 
     for (const provider of providers) {
-      const reservation = usageService.reserve(provider.name, messages);
+      const reservation = await usageService.reserve(provider.name, messages);
 
       if (!reservation) {
         continue;
@@ -63,11 +65,11 @@ export function createAiService(env: AiEnv, usageService = createAiUsageService(
       try {
         const response = await provider.generate(messages, env);
 
-        reservation.settle(response.usage);
+        await reservation.settle(response.usage);
 
         return response;
       } catch (error) {
-        reservation.settle(null);
+        await reservation.settle(null);
 
         if (!(error instanceof AiProviderError)) {
           throw error;

@@ -34,7 +34,7 @@ export function createImageService(env: AiEnv, usageService: AiUsageService) {
   async function generate(input: ImageGenerationInput): Promise<AiImageResponse> {
     const prompt = buildImagePrompt(input);
 
-    if (!usageService.reserveImage()) {
+    if (!(await usageService.reserveImage())) {
       throw new AppError(
         'Image generation usage limit exceeded. Please try again later.',
         429,
