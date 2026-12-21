@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppError } from '../../errors/app-error.js';
+import { assertAccountWritable } from '../account-lock.service.js';
 import {
   forgotPassword,
   getAuthenticatedUser,
@@ -22,6 +24,10 @@ const mocks = vi.hoisted(() => ({
     updateUser: vi.fn(),
     getUser: vi.fn(),
   },
+  database: {
+    transaction: vi.fn(),
+  },
+  findAccountDeletion: vi.fn(),
   findOrCreate: vi.fn(),
   update: vi.fn(),
 }));
@@ -34,8 +40,16 @@ vi.mock('../../config/supabase.js', () => ({
 
 vi.mock('../../models/index.js', () => ({
   User: {
+    sequelize: mocks.database,
     findOrCreate: mocks.findOrCreate,
   },
+  AccountDeletion: {
+    findByPk: mocks.findAccountDeletion,
+  },
+}));
+
+vi.mock('../account-lock.service.js', () => ({
+  assertAccountWritable: vi.fn(),
 }));
 
 const credentials = {
@@ -54,12 +68,6 @@ const tokens = {
   refreshToken: 'test-refresh-token',
 };
 
-const session = {
-  access_token: tokens.accessToken,
-  refresh_token: tokens.refreshToken,
-  expires_at: 1800000000,
-};
-
 const identity: SupabaseUser = {
   id: 'a5a0b1e2-1e3b-4e1b-8ad1-123456789012',
   aud: 'authenticated',
@@ -73,6 +81,13 @@ const identity: SupabaseUser = {
   },
 };
 
+const session = {
+  access_token: tokens.accessToken,
+  refresh_token: tokens.refreshToken,
+  expires_at: 1800000000,
+  user: identity,
+};
+
 const profile = {
   id: identity.id,
   email: credentials.email,
@@ -81,11 +96,18 @@ const profile = {
   avatarUrl: null,
 };
 
+const transaction = {};
+
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.database.transaction.mockImplementation(
+    async (callback: (currentTransaction: typeof transaction) => Promise<unknown>) =>
+      callback(transaction),
+  );
+  vi.mocked(assertAccountWritable).mockResolvedValue(undefined);
 
+  mocks.findAccountDeletion.mockResolvedValue(null);
   mocks.findOrCreate.mockResolvedValue([{ ...profile, update: mocks.update }, true]);
-
   mocks.auth.setSession.mockResolvedValue({
     data: { session },
     error: null,
@@ -211,6 +233,7 @@ describe('syncUserProfile', () => {
     expect(mocks.findOrCreate).toHaveBeenCalledWith({
       where: { id: identity.id },
       defaults: profile,
+      transaction,
     });
   });
 
@@ -259,6 +282,7 @@ describe('syncUserProfile', () => {
           ...profile,
           lastName: null,
         },
+        transaction,
       });
     },
   );
@@ -275,9 +299,14 @@ describe('syncUserProfile', () => {
 
     await syncUserProfile(identity);
 
-    expect(mocks.update).toHaveBeenCalledWith({
-      email: identity.email,
-    });
+    expect(mocks.update).toHaveBeenCalledWith(
+      {
+        email: identity.email,
+      },
+      {
+        transaction,
+      },
+    );
   });
 });
 
@@ -523,6 +552,7 @@ describe('Google profile synchronization', () => {
     expect(mocks.findOrCreate).toHaveBeenCalledWith({
       where: { id: googleIdentity.id },
       defaults: googleProfile,
+      transaction,
     });
 
     expect(mocks.update).not.toHaveBeenCalled();
@@ -543,6 +573,7 @@ describe('Google profile synchronization', () => {
         ...profile,
         avatarUrl,
       },
+      transaction,
     });
   });
 
@@ -560,6 +591,7 @@ describe('Google profile synchronization', () => {
         lastName: null,
         avatarUrl: null,
       },
+      transaction,
     });
   });
 
@@ -588,6 +620,7 @@ describe('Google profile synchronization', () => {
         ...profile,
         avatarUrl: null,
       },
+      transaction,
     });
   });
 
@@ -622,11 +655,17 @@ describe('Google profile synchronization', () => {
         ...profile,
         avatarUrl,
       },
+      transaction,
     });
 
-    expect(mocks.update).toHaveBeenCalledWith({
-      avatarUrl,
-    });
+    expect(mocks.update).toHaveBeenCalledWith(
+      {
+        avatarUrl,
+      },
+      {
+        transaction,
+      },
+    );
   });
 
   it('should preserve an existing profile avatar', async () => {
@@ -656,5 +695,208 @@ describe('Google profile synchronization', () => {
     });
 
     expect(mocks.findOrCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Account deletion access control', () => {
+  describe('Authenticated access', () => {
+    it.each([
+      ['pending', null],
+      ['completed', new Date()],
+    ] as const)(
+      'should reject access when account deletion is %s',
+      async (_status, completedAt) => {
+        mocks.auth.getUser.mockResolvedValue({
+          data: { user: identity },
+          error: null,
+        });
+
+        mocks.findAccountDeletion.mockResolvedValue({
+          completedAt,
+        });
+
+        await expect(getAuthenticatedUser(tokens.accessToken)).rejects.toMatchObject({
+          statusCode: 403,
+          code: 'ACCOUNT_UNAVAILABLE',
+        });
+
+        expect(mocks.findAccountDeletion).toHaveBeenCalledWith(identity.id, {
+          attributes: ['completedAt'],
+        });
+      },
+    );
+
+    it('should allow an authenticated user to resume pending account deletion', async () => {
+      mocks.auth.getUser.mockResolvedValue({
+        data: { user: identity },
+        error: null,
+      });
+
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: null,
+      });
+
+      await expect(
+        getAuthenticatedUser(tokens.accessToken, {
+          allowPendingDeletion: true,
+        }),
+      ).resolves.toEqual(identity);
+    });
+
+    it('should reject access when account deletion is already completed', async () => {
+      mocks.auth.getUser.mockResolvedValue({
+        data: { user: identity },
+        error: null,
+      });
+
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: new Date(),
+      });
+
+      await expect(
+        getAuthenticatedUser(tokens.accessToken, {
+          allowPendingDeletion: true,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'ACCOUNT_UNAVAILABLE',
+      });
+    });
+
+    it('should reject access when account verification fails', async () => {
+      mocks.auth.getUser.mockResolvedValue({
+        data: { user: identity },
+        error: null,
+      });
+
+      mocks.findAccountDeletion.mockRejectedValue(new Error('Database unavailable'));
+
+      await expect(getAuthenticatedUser(tokens.accessToken)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'ACCOUNT_VERIFICATION_UNAVAILABLE',
+      });
+    });
+  });
+
+  describe('Profile synchronization', () => {
+    it('should prevent profile recreation during account deletion', async () => {
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: null,
+      });
+
+      await expect(syncUserProfile(identity)).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'ACCOUNT_UNAVAILABLE',
+      });
+
+      expect(mocks.findOrCreate).not.toHaveBeenCalled();
+
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Login', () => {
+    it('should reject login during account deletion', async () => {
+      mocks.auth.signInWithPassword.mockResolvedValue({
+        data: {
+          user: identity,
+          session,
+        },
+        error: null,
+      });
+
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: null,
+      });
+
+      await expect(login(credentials)).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'ACCOUNT_UNAVAILABLE',
+      });
+
+      expect(mocks.findOrCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Session refresh', () => {
+    it('should reject session refresh during account deletion', async () => {
+      mocks.auth.refreshSession.mockResolvedValue({
+        data: { session },
+        error: null,
+      });
+
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: null,
+      });
+
+      await expect(refreshSession(tokens)).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'ACCOUNT_UNAVAILABLE',
+      });
+    });
+  });
+
+  describe('Password reset', () => {
+    it('should prevent password reset during account deletion', async () => {
+      mocks.findAccountDeletion.mockResolvedValue({
+        completedAt: null,
+      });
+
+      await expect(
+        resetPassword({
+          ...tokens,
+          password: 'NewPassword123!',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'ACCOUNT_UNAVAILABLE',
+      });
+
+      expect(mocks.auth.updateUser).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('Concurrent account operations', () => {
+  it('should acquire the account lock before synchronizing the profile', async () => {
+    await expect(syncUserProfile(identity)).resolves.toEqual(profile);
+
+    expect(mocks.database.transaction).toHaveBeenCalledTimes(1);
+
+    expect(assertAccountWritable).toHaveBeenCalledExactlyOnceWith(identity.id, transaction);
+
+    expect(assertAccountWritable).toHaveBeenCalledBefore(mocks.findOrCreate);
+  });
+
+  it('should prevent profile synchronization when account deletion starts concurrently', async () => {
+    vi.mocked(assertAccountWritable).mockRejectedValueOnce(
+      new AppError('Account is unavailable.', 403, 'ACCOUNT_UNAVAILABLE'),
+    );
+
+    await expect(syncUserProfile(identity)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'ACCOUNT_UNAVAILABLE',
+    });
+
+    expect(mocks.findOrCreate).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('should prevent profile synchronization when the account lock fails', async () => {
+    vi.mocked(assertAccountWritable).mockRejectedValueOnce(
+      new AppError(
+        'Account verification is temporarily unavailable.',
+        503,
+        'ACCOUNT_VERIFICATION_UNAVAILABLE',
+      ),
+    );
+
+    await expect(syncUserProfile(identity)).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'ACCOUNT_VERIFICATION_UNAVAILABLE',
+    });
+
+    expect(mocks.findOrCreate).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });
