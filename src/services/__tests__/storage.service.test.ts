@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseStorageEnv } from '../../config/env.js';
 import { createStorageService } from '../storage.service.js';
@@ -243,6 +244,45 @@ describe('Storage Service', () => {
         statusCode: 503,
         code: 'IMAGE_DELETE_FAILED',
       });
+    });
+  });
+
+  describe('Sensitive data protection', () => {
+    it.each([
+      ['upload', 'IMAGE_UPLOAD_FAILED'],
+      ['download', 'IMAGE_DOWNLOAD_FAILED'],
+      ['remove', 'IMAGE_DELETE_FAILED'],
+    ] as const)('should not expose sensitive information during %s', async (operation, code) => {
+      const secret = 'test-sensitive-storage-key';
+
+      mocks[operation].mockRejectedValueOnce(
+        new Error(`Storage operation failed: ${secret}`, {
+          cause: {
+            apiKey: secret,
+          },
+        }),
+      );
+
+      const service = createStorageService(env);
+
+      const operations = {
+        upload: () => service.upload(storageKey, image),
+        download: () => service.download(storageKey),
+        remove: () => service.remove([storageKey]),
+      };
+
+      const error = await operations[operation]().catch((error: unknown) => error);
+
+      expect(error).toBeInstanceOf(Error);
+
+      expect(error).toMatchObject({
+        statusCode: 503,
+        code,
+      });
+
+      expect(error).not.toHaveProperty('cause');
+
+      expect(inspect(error, { depth: null })).not.toContain(secret);
     });
   });
 });
