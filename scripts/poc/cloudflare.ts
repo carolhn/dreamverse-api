@@ -94,8 +94,8 @@ async function main() {
   console.log(interpretation);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : 'Unknown error');
+main().catch(() => {
+  console.error('Cloudflare AI POC failed.');
 
   process.exitCode = 1;
 });

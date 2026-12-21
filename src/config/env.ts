@@ -6,6 +6,35 @@ export type AiEnv = yup.InferType<typeof aiEnvSchema>;
 export type StorageEnv = yup.InferType<typeof storageEnvSchema>;
 export type SecurityEnv = yup.InferType<typeof securityEnvSchema>;
 
+function validateConfiguration<T>(
+  schema: yup.Schema<T>,
+  environment: NodeJS.ProcessEnv,
+  configuration: string,
+): T {
+  try {
+    return schema.validateSync(environment, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+  } catch (error) {
+    if (error instanceof yup.ValidationError) {
+      const fields = error.inner.map((issue) => issue.path).filter(Boolean);
+
+      const invalidFields = [...new Set(fields)];
+
+      const message = `Invalid ${configuration} configuration`;
+
+      // eslint-disable-next-line preserve-caught-error -- Validation errors may contain sensitive configuration values.
+      throw new Error(
+        invalidFields.length > 0 ? `${message}: ${invalidFields.join(', ')}` : message,
+      );
+    }
+
+    // eslint-disable-next-line preserve-caught-error -- Prevent sensitive configuration data exposure.
+    throw new Error(`Unable to validate ${configuration} configuration.`);
+  }
+}
+
 const envSchema = yup.object({
   NODE_ENV: yup.string().oneOf(['development', 'test', 'production']).default('development'),
 
@@ -19,6 +48,10 @@ const envSchema = yup.object({
     .max(65535)
     .default(3333),
 });
+
+export function parseEnv(environment: NodeJS.ProcessEnv): Env {
+  return validateConfiguration(envSchema, environment, 'application');
+}
 
 const databaseUrlSchema = yup
   .string()
@@ -39,20 +72,6 @@ const databaseUrlSchema = yup
     }
   });
 
-export function parseEnv(environment: NodeJS.ProcessEnv): Env {
-  return envSchema.validateSync(
-    {
-      NODE_ENV: environment.NODE_ENV,
-      APP_ENV: environment.APP_ENV,
-      PORT: environment.PORT,
-    },
-    {
-      abortEarly: false,
-      stripUnknown: true,
-    },
-  );
-}
-
 export function parseDatabaseEnv(environment: NodeJS.ProcessEnv) {
   const databaseUrl = environment.DATABASE_URL;
 
@@ -67,6 +86,7 @@ export function parseDatabaseEnv(environment: NodeJS.ProcessEnv) {
 
 const supabaseEnvSchema = yup.object({
   SUPABASE_URL: yup.string().url().required(),
+
   SUPABASE_PUBLISHABLE_KEY: yup
     .string()
     .matches(/^sb_publishable_.+$/)
@@ -74,16 +94,7 @@ const supabaseEnvSchema = yup.object({
 });
 
 export function parseSupabaseEnv(environment: NodeJS.ProcessEnv): SupabaseEnv {
-  return supabaseEnvSchema.validateSync(
-    {
-      SUPABASE_URL: environment.SUPABASE_URL,
-      SUPABASE_PUBLISHABLE_KEY: environment.SUPABASE_PUBLISHABLE_KEY,
-    },
-    {
-      abortEarly: false,
-      stripUnknown: true,
-    },
-  );
+  return validateConfiguration(supabaseEnvSchema, environment, 'Supabase');
 }
 
 const aiEnvSchema = yup.object({
@@ -146,20 +157,7 @@ const aiEnvSchema = yup.object({
 });
 
 export function parseAiEnv(environment: NodeJS.ProcessEnv): AiEnv {
-  try {
-    return aiEnvSchema.validateSync(environment, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-  } catch (error) {
-    if (error instanceof yup.ValidationError) {
-      const fields = error.inner.map((issue) => issue.path);
-
-      throw new Error(`Invalid AI configuration: ${fields.join(', ')}`, { cause: error });
-    }
-
-    throw error;
-  }
+  return validateConfiguration(aiEnvSchema, environment, 'AI');
 }
 
 const storageEnvSchema = yup.object({
@@ -179,20 +177,7 @@ const storageEnvSchema = yup.object({
 });
 
 export function parseStorageEnv(environment: NodeJS.ProcessEnv): StorageEnv {
-  try {
-    return storageEnvSchema.validateSync(environment, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-  } catch (error) {
-    if (error instanceof yup.ValidationError) {
-      const fields = error.inner.map((issue) => issue.path);
-
-      throw new Error(`Invalid storage configuration: ${fields.join(', ')}`, { cause: error });
-    }
-
-    throw error;
-  }
+  return validateConfiguration(storageEnvSchema, environment, 'storage');
 }
 
 const securityEnvSchema = yup.object({
@@ -225,18 +210,5 @@ const securityEnvSchema = yup.object({
 });
 
 export function parseSecurityEnv(environment: NodeJS.ProcessEnv): SecurityEnv {
-  try {
-    return securityEnvSchema.validateSync(environment, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-  } catch (error) {
-    if (error instanceof yup.ValidationError) {
-      const fields = error.inner.map((issue) => issue.path);
-
-      throw new Error(`Invalid security configuration: ${fields.join(', ')}`, { cause: error });
-    }
-
-    throw error;
-  }
+  return validateConfiguration(securityEnvSchema, environment, 'security');
 }
