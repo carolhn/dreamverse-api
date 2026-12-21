@@ -6,6 +6,7 @@ import { createImageController } from '../../controllers/image.controller.js';
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
 import { dreamIdSchema } from '../../schemas/dream-box.schemas.js';
+import { withAccountWrite } from '../../services/account-lock.service.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
 import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
 import type { AiImageResponse } from '../../types/ai.types.js';
@@ -13,6 +14,10 @@ import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 vi.mock('../../services/auth.service.js', () => ({
   getAuthenticatedUser: vi.fn(),
+}));
+
+vi.mock('../../services/account-lock.service.js', () => ({
+  withAccountWrite: vi.fn(),
 }));
 
 describe('Image routes', () => {
@@ -84,6 +89,8 @@ describe('Image routes', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+
+    vi.mocked(withAccountWrite).mockImplementation(async (_userId, operation) => operation());
 
     authMock.mockResolvedValue(identity);
 
@@ -300,6 +307,47 @@ describe('Image routes', () => {
 
       expect(response.body.error.code).toBe('IMAGE_DRAFT_LIMIT_EXCEEDED');
     });
+
+    it('should verify account availability after image generation', async () => {
+      const response = await request(app)
+        .post('/dreams/images/generate')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(input);
+
+      expect(response.status).toBe(201);
+
+      expect(withAccountWrite).toHaveBeenCalledExactlyOnceWith(userId, expect.any(Function));
+
+      expect(imageService.generate).toHaveBeenCalledBefore(vi.mocked(withAccountWrite));
+      expect(withAccountWrite).toHaveBeenCalledBefore(draftService.store);
+    });
+
+    it.each([
+      [403, 'ACCOUNT_UNAVAILABLE'],
+      [503, 'ACCOUNT_VERIFICATION_UNAVAILABLE'],
+    ] as const)(
+      'should prevent draft creation when account verification fails with HTTP %s',
+      async (statusCode, code) => {
+        vi.mocked(withAccountWrite).mockRejectedValueOnce(
+          new AppError('Account verification failed.', statusCode, code),
+        );
+
+        const response = await request(app)
+          .post('/dreams/images/generate')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send(input);
+
+        expect(response.status).toBe(statusCode);
+
+        expect(response.body.error.code).toBe(code);
+
+        expect(imageService.generate).toHaveBeenCalledOnce();
+
+        expect(draftService.store).not.toHaveBeenCalled();
+
+        expect(dreamImageService.saveImage).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('GET /dreams/images/drafts/:id', () => {

@@ -1,6 +1,7 @@
 import { ValidationError } from 'yup';
 import { AppError } from '../errors/app-error.js';
 import { dreamIdSchema } from '../schemas/dream-box.schemas.js';
+import { withAccountWrite } from '../services/account-lock.service.js';
 import type { ImageGenerationInput, SaveImageInput } from '../schemas/image.schemas.js';
 import type { createDreamImageService } from '../services/dream-image.service.js';
 import type { createImageDraftService } from '../services/image-draft.service.js';
@@ -56,7 +57,8 @@ export function createImageController(
     const input = req.body as ImageGenerationInput;
 
     const image = await imageService.generate(input);
-    const draft = draftService.store(userId, image);
+
+    const draft = await withAccountWrite(userId, () => draftService.store(userId, image));
 
     res.status(201).json({
       id: draft.id,

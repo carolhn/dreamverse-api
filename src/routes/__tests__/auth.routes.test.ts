@@ -1,7 +1,12 @@
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestApp as createApp } from '../../__tests__/helpers/app.js';
+import {
+  createAccountDeletionServiceMock,
+  createTestApp as createApp,
+} from '../../__tests__/helpers/app.js';
+import { parseSecurityEnv } from '../../config/env.js';
+import { createAccountDeletionController } from '../../controllers/account-deletion.controller.js';
 import { getMe } from '../../controllers/auth.controller.js';
 import { AppError } from '../../errors/app-error.js';
 import { errorHandler } from '../../middlewares/error-handler.js';
@@ -278,6 +283,192 @@ describe('Authentication routes', () => {
       expect(response.status).toBe(401);
 
       expect(response.body.error.code).toBe('UNAUTHORIZED');
+    });
+  });
+
+  describe('DELETE /auth/me', () => {
+    const accountDeletionService = createAccountDeletionServiceMock();
+
+    function createDeletionApp(securityEnv?: Parameters<typeof createApp>[4]) {
+      return createApp(
+        { generate: vi.fn() },
+        { transcribe: vi.fn() },
+        (_req, _res, next) => next(),
+        undefined,
+        securityEnv,
+        accountDeletionService,
+      );
+    }
+
+    beforeEach(() => {
+      vi.mocked(authService.getAuthenticatedUser).mockResolvedValue(identity);
+
+      accountDeletionService.deleteAccount.mockResolvedValue(undefined);
+    });
+
+    it('should delete the authenticated user account', async () => {
+      const response = await request(createDeletionApp())
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(response.status).toBe(204);
+
+      expect(response.text).toBe('');
+
+      expect(response.headers['cache-control']).toBe('no-store');
+
+      expect(authService.getAuthenticatedUser).toHaveBeenCalledExactlyOnceWith(tokens.accessToken, {
+        allowPendingDeletion: true,
+      });
+
+      expect(accountDeletionService.deleteAccount).toHaveBeenCalledExactlyOnceWith(identity.id);
+    });
+
+    it('should ignore client-provided account identifiers', async () => {
+      const anotherUserId = '550e8400-e29b-41d4-a716-446655440001';
+
+      const response = await request(createDeletionApp())
+        .delete('/auth/me')
+        .query({ userId: anotherUserId })
+        .set('Authorization', `Bearer ${tokens.accessToken}`)
+        .send({
+          userId: anotherUserId,
+          email: 'another-user@example.com',
+        });
+
+      expect(response.status).toBe(204);
+
+      expect(accountDeletionService.deleteAccount).toHaveBeenCalledExactlyOnceWith(identity.id);
+
+      expect(accountDeletionService.deleteAccount).not.toHaveBeenCalledWith(anotherUserId);
+    });
+
+    it('should reject unauthenticated account deletion requests', async () => {
+      const response = await request(createDeletionApp()).delete('/auth/me');
+
+      expect(response.status).toBe(401);
+
+      expect(response.body.error.code).toBe('UNAUTHORIZED');
+
+      expect(authService.getAuthenticatedUser).not.toHaveBeenCalled();
+
+      expect(accountDeletionService.deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [401, 'INVALID_ACCESS_TOKEN'],
+      [403, 'EMAIL_NOT_VERIFIED'],
+      [403, 'ACCOUNT_UNAVAILABLE'],
+      [503, 'ACCOUNT_VERIFICATION_UNAVAILABLE'],
+    ] as const)('should reject account deletion with HTTP %s - %s', async (statusCode, code) => {
+      vi.mocked(authService.getAuthenticatedUser).mockRejectedValueOnce(
+        new AppError('Authentication failed.', statusCode, code),
+      );
+
+      const response = await request(createDeletionApp())
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(response.status).toBe(statusCode);
+
+      expect(response.body.error.code).toBe(code);
+
+      expect(accountDeletionService.deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('should allow pending deletion without allowing regular account access', async () => {
+      vi.mocked(authService.getAuthenticatedUser).mockImplementation(
+        async (_accessToken, options) => {
+          if (options?.allowPendingDeletion) {
+            return identity;
+          }
+
+          throw new AppError('Account is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
+        },
+      );
+
+      const app = createDeletionApp();
+
+      const profileResponse = await request(app)
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(profileResponse.status).toBe(403);
+
+      expect(profileResponse.body.error.code).toBe('ACCOUNT_UNAVAILABLE');
+
+      expect(authService.syncUserProfile).not.toHaveBeenCalled();
+
+      const deletionResponse = await request(app)
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(deletionResponse.status).toBe(204);
+
+      expect(accountDeletionService.deleteAccount).toHaveBeenCalledExactlyOnceWith(identity.id);
+    });
+
+    it('should return HTTP 503 when account deletion cannot be completed', async () => {
+      accountDeletionService.deleteAccount.mockRejectedValueOnce(
+        new AppError(
+          'Account deletion could not be completed. Please try again later.',
+          503,
+          'ACCOUNT_DELETION_FAILED',
+        ),
+      );
+
+      const response = await request(createDeletionApp())
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(response.status).toBe(503);
+
+      expect(response.body.error.code).toBe('ACCOUNT_DELETION_FAILED');
+
+      expect(response.headers['cache-control']).toBe('no-store');
+    });
+
+    it('should apply the authentication rate limit to account deletion', async () => {
+      const securityEnv = parseSecurityEnv({
+        CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
+        AUTH_RATE_LIMIT_MAX: '1',
+      });
+
+      const app = createDeletionApp(securityEnv);
+
+      const firstResponse = await request(app)
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(firstResponse.status).toBe(204);
+
+      const secondResponse = await request(app)
+        .delete('/auth/me')
+        .set('Authorization', `Bearer ${tokens.accessToken}`);
+
+      expect(secondResponse.status).toBe(429);
+
+      expect(secondResponse.body.error.code).toBe('AUTH_RATE_LIMIT_EXCEEDED');
+
+      expect(accountDeletionService.deleteAccount).toHaveBeenCalledOnce();
+    });
+
+    it('should require an authenticated identity in the controller', async () => {
+      const app = express();
+
+      const controller = createAccountDeletionController(accountDeletionService);
+
+      app.delete('/me', controller.deleteAccount);
+
+      app.use(errorHandler);
+
+      const response = await request(app).delete('/me');
+
+      expect(response.status).toBe(401);
+
+      expect(response.body.error.code).toBe('UNAUTHORIZED');
+
+      expect(accountDeletionService.deleteAccount).not.toHaveBeenCalled();
     });
   });
 

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   download: vi.fn(),
   remove: vi.fn(),
+  list: vi.fn(),
 }));
 
 vi.mock('../../config/supabase.js', () => ({
@@ -43,6 +44,7 @@ describe('Storage Service', () => {
       upload: mocks.upload,
       download: mocks.download,
       remove: mocks.remove,
+      list: mocks.list,
     });
   });
 
@@ -282,6 +284,174 @@ describe('Storage Service', () => {
 
       expect(error).not.toHaveProperty('cause');
 
+      expect(inspect(error, { depth: null })).not.toContain(secret);
+    });
+  });
+
+  describe('List user images', () => {
+    const userId = '550e8400-e29b-41d4-a716-446655440001';
+
+    const listOptions = {
+      limit: 100,
+      offset: 0,
+      sortBy: {
+        column: 'name',
+        order: 'asc',
+      },
+    };
+
+    it('should list images recursively within the user folder', async () => {
+      mocks.list
+        .mockResolvedValueOnce({
+          data: [
+            { id: null, name: 'dream-1' },
+            { id: null, name: 'dream-2' },
+          ],
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: 'image-1', name: 'image-1.jpg' }],
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: 'image-2', name: 'image-2.png' }],
+          error: null,
+        });
+
+      const service = createStorageService(env);
+
+      await expect(service.listUserImageKeys(userId)).resolves.toEqual([
+        `${userId}/dream-1/image-1.jpg`,
+        `${userId}/dream-2/image-2.png`,
+      ]);
+
+      expect(mocks.list).toHaveBeenCalledTimes(3);
+      expect(mocks.list).toHaveBeenNthCalledWith(1, userId, listOptions);
+      expect(mocks.list).toHaveBeenNthCalledWith(2, `${userId}/dream-1`, listOptions);
+      expect(mocks.list).toHaveBeenNthCalledWith(3, `${userId}/dream-2`, listOptions);
+    });
+
+    it('should return an empty list when the user has no images', async () => {
+      mocks.list.mockResolvedValue({
+        data: [],
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.listUserImageKeys(userId)).resolves.toEqual([]);
+
+      expect(mocks.list).toHaveBeenCalledExactlyOnceWith(userId, listOptions);
+    });
+
+    it('should retrieve all pages of storage files', async () => {
+      mocks.list
+        .mockResolvedValueOnce({
+          data: Array.from({ length: 100 }, (_, index) => ({
+            id: `image-${index}`,
+            name: `image-${index}.jpg`,
+          })),
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: 'image-100', name: 'image-100.jpg' }],
+          error: null,
+        });
+
+      const service = createStorageService(env);
+
+      const result = await service.listUserImageKeys(userId);
+
+      expect(result).toEqual(
+        Array.from({ length: 101 }, (_, index) => `${userId}/image-${index}.jpg`),
+      );
+
+      expect(mocks.list).toHaveBeenCalledTimes(2);
+      expect(mocks.list).toHaveBeenNthCalledWith(1, userId, listOptions);
+      expect(mocks.list).toHaveBeenNthCalledWith(2, userId, {
+        ...listOptions,
+        offset: 100,
+      });
+    });
+
+    it.each(['', '..', 'invalid-user', '../another-user'])(
+      'should reject invalid user identifiers: %s',
+      async (invalidUserId) => {
+        const service = createStorageService(env);
+
+        await expect(service.listUserImageKeys(invalidUserId)).rejects.toMatchObject({
+          statusCode: 400,
+          code: 'INVALID_USER_ID',
+        });
+
+        expect(mocks.list).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['', '.', '..', '../another-folder', 'invalid\\path'])(
+      'should reject invalid storage entries: %s',
+      async (name) => {
+        mocks.list.mockResolvedValue({
+          data: [{ id: 'image-id', name }],
+          error: null,
+        });
+
+        const service = createStorageService(env);
+
+        await expect(service.listUserImageKeys(userId)).rejects.toMatchObject({
+          statusCode: 503,
+          code: 'IMAGE_LIST_FAILED',
+        });
+      },
+    );
+
+    it('should handle storage listing errors', async () => {
+      mocks.list.mockResolvedValue({
+        data: null,
+        error: { message: 'Storage listing failed' },
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.listUserImageKeys(userId)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_LIST_FAILED',
+      });
+    });
+
+    it('should handle missing storage listing data', async () => {
+      mocks.list.mockResolvedValue({
+        data: null,
+        error: null,
+      });
+
+      const service = createStorageService(env);
+
+      await expect(service.listUserImageKeys(userId)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_LIST_FAILED',
+      });
+    });
+
+    it('should handle unexpected storage listing failures', async () => {
+      const secret = 'test-sensitive-storage-key';
+
+      mocks.list.mockRejectedValueOnce(
+        new Error(`Listing failed: ${secret}`, {
+          cause: { apiKey: secret },
+        }),
+      );
+
+      const service = createStorageService(env);
+
+      const error = await service.listUserImageKeys(userId).catch((error: unknown) => error);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toMatchObject({
+        statusCode: 503,
+        code: 'IMAGE_LIST_FAILED',
+      });
+      expect(error).not.toHaveProperty('cause');
       expect(inspect(error, { depth: null })).not.toContain(secret);
     });
   });

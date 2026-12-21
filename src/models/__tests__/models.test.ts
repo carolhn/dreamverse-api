@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Sequelize } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  AccountDeletion,
   AiUsageEntry,
   Conversation,
   Dream,
@@ -34,6 +35,7 @@ describe('Database models', () => {
       [Message, 'messages'],
       [DreamImage, 'dream_images'],
       [AiUsageEntry, 'ai_usage'],
+      [AccountDeletion, 'account_deletions'],
     ] as const)('should initialize the %s model', (model, tableName) => {
       expect(model.getTableName()).toBe(tableName);
       expect(model.sequelize).toBe(database);
@@ -300,6 +302,66 @@ describe('Database models', () => {
 
     it('should preserve images when their message is deleted', () => {
       expect(DreamImage.getAttributes().messageId.onDelete).toBe('SET NULL');
+    });
+  });
+
+  describe('AccountDeletion model', () => {
+    it('should use the external user identifier as primary key', () => {
+      const attributes = AccountDeletion.getAttributes();
+
+      expect(attributes.userId.primaryKey).toBe(true);
+      expect(attributes.userId.allowNull).toBe(false);
+      expect(attributes.userId.defaultValue).toBeUndefined();
+    });
+
+    it('should map attributes to snake_case columns', () => {
+      const attributes = AccountDeletion.getAttributes();
+
+      expect(attributes.userId.field).toBe('user_id');
+      expect(attributes.requestedAt.field).toBe('requested_at');
+      expect(attributes.completedAt.field).toBe('completed_at');
+    });
+
+    it('should create a pending account deletion request', async () => {
+      const deletion = AccountDeletion.build({
+        userId: randomUUID(),
+      });
+
+      expect(deletion.requestedAt).toBeInstanceOf(Date);
+      expect(deletion.completedAt).toBeNull();
+
+      await expect(deletion.validate()).resolves.toBeDefined();
+    });
+
+    it('should support completed account deletion requests', async () => {
+      const requestedAt = new Date('2026-12-21T12:00:00.000Z');
+
+      const completedAt = new Date('2026-12-21T12:01:00.000Z');
+
+      const deletion = AccountDeletion.build({
+        userId: randomUUID(),
+        requestedAt,
+        completedAt,
+      });
+
+      expect(deletion.requestedAt).toEqual(requestedAt);
+      expect(deletion.completedAt).toEqual(completedAt);
+
+      await expect(deletion.validate()).resolves.toBeDefined();
+    });
+
+    it('should not depend on the user model', () => {
+      const attributes = AccountDeletion.getAttributes();
+
+      expect(attributes.userId.references).toBeUndefined();
+      expect(AccountDeletion.associations).toEqual({});
+    });
+
+    it('should not include automatic timestamps', () => {
+      const attributes = AccountDeletion.getAttributes();
+
+      expect(attributes).not.toHaveProperty('createdAt');
+      expect(attributes).not.toHaveProperty('updatedAt');
     });
   });
 });

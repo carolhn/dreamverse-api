@@ -1,9 +1,9 @@
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../errors/app-error.js';
 import { getAuthenticatedUser } from '../../services/auth.service.js';
-import { authenticate } from '../auth.middleware.js';
+import { authenticate, authenticateForAccountDeletion } from '../auth.middleware.js';
 import { errorHandler } from '../error-handler.js';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
@@ -32,10 +32,20 @@ function createTestApp() {
     });
   });
 
+  app.delete('/account', authenticateForAccountDeletion, (req, res) => {
+    res.status(200).json({
+      userId: req.authUser?.id,
+    });
+  });
+
   app.use(errorHandler);
 
   return app;
 }
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
 
 describe('authenticate middleware', () => {
   it('should allow access with a valid token', async () => {
@@ -123,5 +133,80 @@ describe('authenticate middleware', () => {
     expect(response.status).toBe(503);
 
     expect(response.body.error.code).toBe('AUTH_SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('authenticateForAccountDeletion middleware', () => {
+  it('should allow an authenticated user to request account deletion', async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(identity);
+
+    const response = await request(createTestApp())
+      .delete('/account')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+
+    expect(response.body).toEqual({
+      userId: identity.id,
+    });
+
+    expect(getAuthenticatedUser).toHaveBeenCalledExactlyOnceWith('valid-token', {
+      allowPendingDeletion: true,
+    });
+  });
+
+  it('should reject account deletion without an access token', async () => {
+    const response = await request(createTestApp()).delete('/account');
+
+    expect(response.status).toBe(401);
+
+    expect(response.body.error.code).toBe('UNAUTHORIZED');
+
+    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, 'INVALID_ACCESS_TOKEN'],
+    [403, 'EMAIL_NOT_VERIFIED'],
+    [403, 'ACCOUNT_UNAVAILABLE'],
+    [503, 'ACCOUNT_VERIFICATION_UNAVAILABLE'],
+  ] as const)('should reject account deletion with error %s - %s', async (statusCode, code) => {
+    vi.mocked(getAuthenticatedUser).mockRejectedValueOnce(
+      new AppError('Authentication failed.', statusCode, code),
+    );
+
+    const response = await request(createTestApp())
+      .delete('/account')
+      .set('Authorization', 'Bearer test-token');
+
+    expect(response.status).toBe(statusCode);
+
+    expect(response.body.error.code).toBe(code);
+  });
+
+  it('should allow pending account deletion without allowing regular access', async () => {
+    vi.mocked(getAuthenticatedUser).mockImplementation(async (_accessToken, options) => {
+      if (options?.allowPendingDeletion) {
+        return identity;
+      }
+
+      throw new AppError('Account is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
+    });
+
+    const app = createTestApp();
+
+    const protectedResponse = await request(app)
+      .get('/protected')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(protectedResponse.status).toBe(403);
+    expect(protectedResponse.body.error.code).toBe('ACCOUNT_UNAVAILABLE');
+
+    const deletionResponse = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(deletionResponse.status).toBe(200);
+    expect(deletionResponse.body.userId).toBe(identity.id);
   });
 });

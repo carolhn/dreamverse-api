@@ -8,12 +8,14 @@ import { createDreamRouter } from './routes/dream.routes.js';
 import { createDreamService } from './services/dream.service.js';
 import type { SecurityEnv } from './config/env.js';
 import type { ImageServices } from './routes/dream.routes.js';
+import type { createAccountDeletionService } from './services/account-deletion.service.js';
 import type { createAiService } from './services/ai.service.js';
 import type { createTranscriptionService } from './services/transcription.service.js';
 import type { RequestHandler } from 'express';
 
 type AiService = ReturnType<typeof createAiService>;
 type TranscriptionService = ReturnType<typeof createTranscriptionService>;
+type AccountDeletionService = ReturnType<typeof createAccountDeletionService>;
 
 export function createApp(
   aiService: AiService,
@@ -21,6 +23,7 @@ export function createApp(
   audioUpload: RequestHandler,
   imageServices: ImageServices,
   securityEnv: SecurityEnv,
+  accountDeletionService: AccountDeletionService,
 ) {
   const app = express();
 
@@ -43,7 +46,7 @@ export function createApp(
 
   app.use(express.json());
 
-  app.use('/auth', createAuthRouter(securityEnv));
+  app.use('/auth', createAuthRouter(securityEnv, accountDeletionService));
 
   app.use(
     '/dreams',

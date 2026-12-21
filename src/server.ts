@@ -8,8 +8,10 @@ import {
   parseStorageEnv,
   parseSupabaseEnv,
 } from './config/env.js';
+import { createSupabaseAdmin } from './config/supabase.js';
 import { createAudioUploadMiddleware } from './middlewares/audio-upload.middleware.js';
 import { startModels } from './models/index.js';
+import { createAccountDeletionService } from './services/account-deletion.service.js';
 import { createAiUsageStore } from './services/ai-usage-store.service.js';
 import { createAiUsageService } from './services/ai-usage.service.js';
 import { createAiService } from './services/ai.service.js';
@@ -47,6 +49,14 @@ async function startServer(): Promise<void> {
 
   const dreamImageService = createDreamImageService(storageService, draftService);
 
+  const supabaseAdmin = createSupabaseAdmin(storageEnv);
+
+  const accountDeletionService = createAccountDeletionService(
+    storageService,
+    draftService,
+    supabaseAdmin.auth.admin,
+  );
+
   const audioUpload = createAudioUploadMiddleware(aiEnv);
 
   try {
@@ -64,6 +74,7 @@ async function startServer(): Promise<void> {
         dreamImageService,
       },
       securityEnv,
+      accountDeletionService,
     );
 
     app.listen(env.PORT, () => {

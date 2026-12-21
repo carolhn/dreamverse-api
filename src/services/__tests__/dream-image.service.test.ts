@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../errors/app-error.js';
+import { assertAccountWritable } from '../account-lock.service.js';
 import { createDreamImageService } from '../dream-image.service.js';
 import type { AiImageResponse } from '../../types/ai.types.js';
 
@@ -28,6 +29,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../models/index.js', () => ({
   Dream: mocks.Dream,
   DreamImage: mocks.DreamImage,
+}));
+
+vi.mock('../account-lock.service.js', () => ({
+  assertAccountWritable: vi.fn(),
 }));
 
 describe('Dream Image Service', () => {
@@ -96,10 +101,13 @@ describe('Dream Image Service', () => {
     store: vi.fn(),
     get: vi.fn(),
     discard: vi.fn(),
+    discardAll: vi.fn(),
   };
 
   beforeEach(() => {
     vi.resetAllMocks();
+
+    vi.mocked(assertAccountWritable).mockResolvedValue(undefined);
 
     mocks.Dream.sequelize = mocks.database;
 
@@ -553,5 +561,88 @@ describe('Dream Image Service', () => {
 
       expect(storageService.remove).not.toHaveBeenCalled();
     });
+  });
+
+  describe('Concurrent account operations', () => {
+    it('should acquire the account lock before saving an image', async () => {
+      const service = createService();
+
+      await service.saveImage(userId, dreamId, draftId);
+
+      expect(assertAccountWritable).toHaveBeenCalledExactlyOnceWith(userId, transaction);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(mocks.Dream.findOne);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(storageService.upload);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(mocks.DreamImage.create);
+    });
+
+    it('should acquire the account lock before deleting an image', async () => {
+      mocks.DreamImage.findOne.mockResolvedValue(storedImage);
+
+      const service = createService();
+
+      await service.deleteImage(userId, dreamId, draftId);
+
+      expect(assertAccountWritable).toHaveBeenCalledExactlyOnceWith(userId, transaction);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(mocks.Dream.findOne);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(storageService.remove);
+
+      expect(assertAccountWritable).toHaveBeenCalledBefore(storedImage.destroy);
+    });
+
+    it.each([
+      [403, 'ACCOUNT_UNAVAILABLE'],
+      [503, 'ACCOUNT_VERIFICATION_UNAVAILABLE'],
+    ] as const)(
+      'should prevent image persistence when account verification fails with HTTP %s',
+      async (statusCode, code) => {
+        vi.mocked(assertAccountWritable).mockRejectedValueOnce(
+          new AppError('Account verification failed.', statusCode, code),
+        );
+
+        const service = createService();
+
+        await expect(service.saveImage(userId, dreamId, draftId)).rejects.toMatchObject({
+          statusCode,
+          code,
+        });
+
+        expect(mocks.Dream.findOne).not.toHaveBeenCalled();
+        expect(mocks.DreamImage.findOne).not.toHaveBeenCalled();
+        expect(draftService.get).not.toHaveBeenCalled();
+        expect(storageService.upload).not.toHaveBeenCalled();
+        expect(mocks.DreamImage.create).not.toHaveBeenCalled();
+        expect(storageService.remove).not.toHaveBeenCalled();
+        expect(draftService.discard).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [403, 'ACCOUNT_UNAVAILABLE'],
+      [503, 'ACCOUNT_VERIFICATION_UNAVAILABLE'],
+    ] as const)(
+      'should prevent image deletion when account verification fails with HTTP %s',
+      async (statusCode, code) => {
+        vi.mocked(assertAccountWritable).mockRejectedValueOnce(
+          new AppError('Account verification failed.', statusCode, code),
+        );
+
+        const service = createService();
+
+        await expect(service.deleteImage(userId, dreamId, draftId)).rejects.toMatchObject({
+          statusCode,
+          code,
+        });
+
+        expect(mocks.Dream.findOne).not.toHaveBeenCalled();
+        expect(mocks.DreamImage.findOne).not.toHaveBeenCalled();
+        expect(storageService.remove).not.toHaveBeenCalled();
+        expect(storedImage.destroy).not.toHaveBeenCalled();
+      },
+    );
   });
 });

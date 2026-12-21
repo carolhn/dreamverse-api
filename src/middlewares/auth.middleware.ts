@@ -9,16 +9,26 @@ declare module 'express-serve-static-core' {
   }
 }
 
-export const authenticate: RequestHandler = async (req, _res, next) => {
-  const authorization = req.get('authorization');
+function createAuthenticationMiddleware(allowPendingDeletion = false): RequestHandler {
+  return async (req, _res, next) => {
+    const authorization = req.get('authorization');
 
-  const accessToken = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    const accessToken = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
-  if (!accessToken) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
+    if (!accessToken) {
+      throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
+    }
 
-  req.authUser = await getAuthenticatedUser(accessToken);
+    req.authUser = allowPendingDeletion
+      ? await getAuthenticatedUser(accessToken, {
+          allowPendingDeletion: true,
+        })
+      : await getAuthenticatedUser(accessToken);
 
-  next();
-};
+    next();
+  };
+}
+
+export const authenticate = createAuthenticationMiddleware();
+
+export const authenticateForAccountDeletion = createAuthenticationMiddleware(true);

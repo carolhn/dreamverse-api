@@ -5,6 +5,10 @@ import type { AiImageResponse } from '../types/ai.types.js';
 
 type ImageFile = Pick<AiImageResponse, 'buffer' | 'mimeType'>;
 
+const LIST_PAGE_SIZE = 100;
+
+const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function createStorageService(env: StorageEnv) {
   const supabase = createSupabaseAdmin(env);
 
@@ -56,9 +60,65 @@ export function createStorageService(env: StorageEnv) {
     }
   }
 
+  async function listFiles(folder: string): Promise<string[]> {
+    const storageKeys: string[] = [];
+
+    let offset = 0;
+
+    for (;;) {
+      const { data, error } = await bucket.list(folder, {
+        limit: LIST_PAGE_SIZE,
+        offset,
+        sortBy: {
+          column: 'name',
+          order: 'asc',
+        },
+      });
+
+      if (error || !data) {
+        throw new Error('Storage listing failed.');
+      }
+
+      for (const item of data) {
+        if (!item.name || item.name === '.' || item.name === '..' || /[/\\]/.test(item.name)) {
+          throw new Error('Invalid storage entry.');
+        }
+
+        const storageKey = `${folder}/${item.name}`;
+
+        if (item.id === null) {
+          const nestedKeys = await listFiles(storageKey);
+
+          storageKeys.push(...nestedKeys);
+        } else {
+          storageKeys.push(storageKey);
+        }
+      }
+
+      if (data.length < LIST_PAGE_SIZE) {
+        return storageKeys;
+      }
+
+      offset += data.length;
+    }
+  }
+
+  async function listUserImageKeys(userId: string): Promise<string[]> {
+    if (!USER_ID_PATTERN.test(userId)) {
+      throw new AppError('Invalid user identifier.', 400, 'INVALID_USER_ID');
+    }
+
+    try {
+      return await listFiles(userId);
+    } catch {
+      throw new AppError('Unable to list user dream images.', 503, 'IMAGE_LIST_FAILED');
+    }
+  }
+
   return {
     upload,
     download,
     remove,
+    listUserImageKeys,
   };
 }

@@ -27,12 +27,14 @@ describe('Database migrator', () => {
     expect(pending.map((migration) => migration.name)).toEqual([
       '001-create-initial-schema',
       '002-create-ai-usage',
+      '003-create-account-deletions',
     ]);
   });
 
-  it('should identify the pending AI usage migration', async () => {
+  it('should identify the pending account deletion migration', async () => {
     vi.spyOn(SequelizeStorage.prototype, 'executed').mockResolvedValue([
       '001-create-initial-schema',
+      '002-create-ai-usage',
     ]);
 
     const migrator = createMigrator(database);
@@ -41,13 +43,14 @@ describe('Database migrator', () => {
 
     expect(pending).toHaveLength(1);
 
-    expect(pending[0]?.name).toBe('002-create-ai-usage');
+    expect(pending[0]?.name).toBe('003-create-account-deletions');
   });
 
   it('should identify all executed migrations', async () => {
     vi.spyOn(SequelizeStorage.prototype, 'executed').mockResolvedValue([
       '001-create-initial-schema',
       '002-create-ai-usage',
+      '003-create-account-deletions',
     ]);
 
     const migrator = createMigrator(database);
@@ -55,8 +58,7 @@ describe('Database migrator', () => {
     const executed = await migrator.executed();
     const pending = await migrator.pending();
 
-    expect(executed).toHaveLength(2);
-
+    expect(executed).toHaveLength(3);
     expect(pending).toHaveLength(0);
   });
 });
