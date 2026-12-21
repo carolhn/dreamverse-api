@@ -17,20 +17,37 @@ describe('Database migrator', () => {
     await database.close();
   });
 
-  it('should register the initial schema migration', async () => {
+  it('should register all migrations in the correct order', async () => {
     vi.spyOn(SequelizeStorage.prototype, 'executed').mockResolvedValue([]);
 
     const migrator = createMigrator(database);
 
     const pending = await migrator.pending();
 
-    expect(pending).toHaveLength(1);
-    expect(pending[0]?.name).toBe('001-create-initial-schema');
+    expect(pending.map((migration) => migration.name)).toEqual([
+      '001-create-initial-schema',
+      '002-create-ai-usage',
+    ]);
   });
 
-  it('should identify an already executed migration', async () => {
+  it('should identify the pending AI usage migration', async () => {
     vi.spyOn(SequelizeStorage.prototype, 'executed').mockResolvedValue([
       '001-create-initial-schema',
+    ]);
+
+    const migrator = createMigrator(database);
+
+    const pending = await migrator.pending();
+
+    expect(pending).toHaveLength(1);
+
+    expect(pending[0]?.name).toBe('002-create-ai-usage');
+  });
+
+  it('should identify all executed migrations', async () => {
+    vi.spyOn(SequelizeStorage.prototype, 'executed').mockResolvedValue([
+      '001-create-initial-schema',
+      '002-create-ai-usage',
     ]);
 
     const migrator = createMigrator(database);
@@ -38,8 +55,8 @@ describe('Database migrator', () => {
     const executed = await migrator.executed();
     const pending = await migrator.pending();
 
-    expect(executed).toHaveLength(1);
-    expect(executed[0]?.name).toBe('001-create-initial-schema');
+    expect(executed).toHaveLength(2);
+
     expect(pending).toHaveLength(0);
   });
 });

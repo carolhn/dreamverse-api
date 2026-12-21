@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryAiUsageStore } from '../../__tests__/helpers/ai-usage-store.js';
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
+import { AppError } from '../../errors/app-error.js';
+import { createAiUsageService } from '../ai-usage.service.js';
 import { createAiService } from '../ai.service.js';
 import { generateWithCloudflare } from '../cloudflare.service.js';
 import { generateWithGroq } from '../groq.service.js';
@@ -54,10 +57,16 @@ describe('AI Service', () => {
   });
 
   function createService(overrides: Partial<AiEnv> = {}) {
-    return createAiService({
+    const configuration = {
       ...env,
       ...overrides,
-    });
+    };
+
+    const usageStore = createMemoryAiUsageStore();
+
+    const usageService = createAiUsageService(configuration, usageStore);
+
+    return createAiService(configuration, usageService);
   }
 
   describe('Primary provider', () => {
@@ -284,6 +293,56 @@ describe('AI Service', () => {
 
       expect(groqMock).not.toHaveBeenCalled();
       expect(cloudflareMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Usage persistence failures', () => {
+    it('should not call AI providers when usage reservation fails', async () => {
+      const reserve = vi
+        .fn()
+        .mockRejectedValue(
+          new AppError('AI usage control is temporarily unavailable.', 503, 'AI_USAGE_UNAVAILABLE'),
+        );
+
+      const service = createAiService(env, {
+        reserve,
+      });
+
+      await expect(service.generate(messages)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'AI_USAGE_UNAVAILABLE',
+      });
+
+      expect(reserve).toHaveBeenCalledOnce();
+      expect(groqMock).not.toHaveBeenCalled();
+      expect(cloudflareMock).not.toHaveBeenCalled();
+    });
+
+    it('should not fallback when usage settlement fails', async () => {
+      const settle = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new AppError('AI usage control is temporarily unavailable.', 503, 'AI_USAGE_UNAVAILABLE'),
+        );
+
+      const reserve = vi.fn().mockResolvedValue({
+        settle,
+      });
+
+      groqMock.mockResolvedValueOnce(groqResponse);
+
+      const service = createAiService(env, {
+        reserve,
+      });
+
+      await expect(service.generate(messages)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'AI_USAGE_UNAVAILABLE',
+      });
+
+      expect(groqMock).toHaveBeenCalledOnce();
+      expect(cloudflareMock).not.toHaveBeenCalled();
+      expect(settle).toHaveBeenCalledWith(groqResponse.usage);
     });
   });
 });

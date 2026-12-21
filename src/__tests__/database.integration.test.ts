@@ -3,20 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { Op, QueryTypes } from 'sequelize';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../config/database.js';
+import { parseAiEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { createMigrator } from '../migrations/migrator.js';
 import { Conversation } from '../models/conversation.model.js';
 import { DreamImage } from '../models/dream-image.model.js';
 import { Dream } from '../models/dream.model.js';
-import { startModels } from '../models/index.js';
+import { AiUsageEntry, startModels } from '../models/index.js';
 import { Message } from '../models/message.model.js';
 import { User } from '../models/user.model.js';
+import { createAiUsageStore } from '../services/ai-usage-store.service.js';
+import { createAiUsageService } from '../services/ai-usage.service.js';
 import { deleteDream, saveDream } from '../services/dream-box.service.js';
 import { createDreamImageService } from '../services/dream-image.service.js';
 import { createImageDraftService } from '../services/image-draft.service.js';
 import type { SaveDreamInput } from '../schemas/dream-box.schemas.js';
 import type { createStorageService } from '../services/storage.service.js';
-import type { AiImageResponse } from '../types/ai.types.js';
+import type { AiImageResponse, AiMessage } from '../types/ai.types.js';
 import type { Transaction } from 'sequelize';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -650,5 +653,208 @@ describe('Dream Image integration', () => {
     expect(files.get(existingStorageKey)).toEqual(image.buffer);
 
     expect(draftService.get(ownerId, draft.id)).toEqual(draft);
+  });
+});
+
+describe('AI Usage integration', () => {
+  const env = parseAiEnv({
+    GROQ_API_KEY: 'test-groq-key',
+    CLOUDFLARE_ACCOUNT_ID: 'test-account-id',
+    CLOUDFLARE_API_TOKEN: 'test-cloudflare-token',
+    AI_USAGE_LIMIT_PERCENTAGE: '100',
+    AI_MAX_OUTPUT_TOKENS: '100',
+    GROQ_REQUESTS_PER_MINUTE: '3',
+    CLOUDFLARE_NEURONS_PER_DAY: '100',
+    CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST: '100',
+  });
+
+  const messages: AiMessage[] = [
+    {
+      role: 'user',
+      content: 'I dreamed that I was flying.',
+    },
+  ];
+
+  const store = createAiUsageStore(database);
+
+  beforeEach(async () => {
+    await AiUsageEntry.destroy({
+      where: {},
+    });
+  });
+
+  afterEach(async () => {
+    await AiUsageEntry.destroy({
+      where: {},
+    });
+  });
+
+  it('should persist usage reservations in PostgreSQL', async () => {
+    const reservationId = await store.reserve('groq_text', () => 200);
+
+    expect(reservationId).not.toBeNull();
+
+    const entry = await AiUsageEntry.findOne({
+      where: {
+        scope: 'groq_text',
+      },
+    });
+
+    expect(entry?.id).toBe(reservationId);
+    expect(entry?.scope).toBe('groq_text');
+    expect(entry?.units).toBe(200);
+    expect(entry?.reservedAt).toBeInstanceOf(Date);
+  });
+
+  it('should preserve usage across service instances', async () => {
+    const firstService = createAiUsageService(env, createAiUsageStore(database));
+
+    const secondService = createAiUsageService(env, createAiUsageStore(database));
+
+    expect(await firstService.reserveImage()).toBe(true);
+
+    expect(await secondService.reserveImage()).toBe(false);
+
+    expect(
+      await AiUsageEntry.count({
+        where: {
+          scope: 'cloudflare',
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('should prevent concurrent requests from exceeding the usage limit', async () => {
+    const firstService = createAiUsageService(env, createAiUsageStore(database));
+
+    const secondService = createAiUsageService(env, createAiUsageStore(database));
+
+    const reservations = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => {
+        const service = index % 2 === 0 ? firstService : secondService;
+
+        return service.reserve('groq', messages);
+      }),
+    );
+
+    const accepted = reservations.filter((reservation) => reservation !== null);
+
+    const rejected = reservations.filter((reservation) => reservation === null);
+
+    expect(accepted).toHaveLength(3);
+    expect(rejected).toHaveLength(7);
+
+    expect(
+      await AiUsageEntry.count({
+        where: {
+          scope: 'groq_text',
+        },
+      }),
+    ).toBe(3);
+  });
+
+  it('should persist actual consumption after settlement', async () => {
+    const service = createAiUsageService(env, store);
+
+    const reservation = await service.reserve('groq', messages);
+
+    expect(reservation).not.toBeNull();
+
+    await reservation?.settle({
+      inputTokens: 20,
+      outputTokens: 30,
+      totalTokens: 50,
+    });
+
+    const entry = await AiUsageEntry.findOne({
+      where: {
+        scope: 'groq_text',
+      },
+    });
+
+    expect(entry?.units).toBe(50);
+  });
+
+  it('should share Cloudflare usage between text and image generation', async () => {
+    const service = createAiUsageService(env, store);
+
+    expect(await service.reserveImage()).toBe(true);
+
+    expect(await service.reserve('cloudflare', messages)).toBeNull();
+
+    expect(
+      await AiUsageEntry.count({
+        where: {
+          scope: 'cloudflare',
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('should manage Groq text and transcription usage independently', async () => {
+    const service = createAiUsageService(env, store);
+
+    for (let index = 0; index < 3; index++) {
+      expect(await service.reserve('groq', messages)).not.toBeNull();
+    }
+
+    expect(await service.reserve('groq', messages)).toBeNull();
+
+    expect(await service.reserveTranscription(30)).toBe(true);
+
+    const transcription = await AiUsageEntry.findOne({
+      where: {
+        scope: 'groq_transcription',
+      },
+    });
+
+    expect(transcription?.units).toBe(30);
+  });
+
+  it('should remove expired usage entries', async () => {
+    const expiredEntry = await AiUsageEntry.create({
+      scope: 'groq_text',
+      units: 100,
+      reservedAt: new Date(Date.now() - 2 * 86_400_000),
+    });
+
+    await store.reserve('groq_text', () => 200);
+
+    expect(await AiUsageEntry.findByPk(expiredEntry.id)).toBeNull();
+
+    expect(
+      await AiUsageEntry.count({
+        where: {
+          scope: 'groq_text',
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('should roll back database changes when reservation processing fails', async () => {
+    const expiredEntry = await AiUsageEntry.create({
+      scope: 'groq_text',
+      units: 100,
+      reservedAt: new Date(Date.now() - 2 * 86_400_000),
+    });
+
+    await expect(
+      store.reserve('groq_text', () => {
+        throw new Error('Simulated reservation failure');
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'AI_USAGE_UNAVAILABLE',
+    });
+
+    expect(await AiUsageEntry.findByPk(expiredEntry.id)).not.toBeNull();
+
+    expect(
+      await AiUsageEntry.count({
+        where: {
+          scope: 'groq_text',
+        },
+      }),
+    ).toBe(1);
   });
 });

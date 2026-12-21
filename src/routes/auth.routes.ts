@@ -1,19 +1,26 @@
 import { Router } from 'express';
 import * as authController from '../controllers/auth.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
+import { createAuthRateLimit } from '../middlewares/rate-limit.middleware.js';
+import type { SecurityEnv } from '../config/env.js';
 
-export const authRouter = Router();
+export function createAuthRouter(securityEnv: SecurityEnv) {
+  const router = Router();
 
-authRouter.use((_req, res, next) => {
-  res.set('Cache-Control', 'no-store');
-  next();
-});
+  const authRateLimit = createAuthRateLimit(securityEnv);
 
-authRouter.post('/register', authController.register);
-authRouter.post('/login', authController.login);
-authRouter.post('/logout', authController.logout);
-authRouter.post('/refresh', authController.refreshSession);
-authRouter.post('/forgot-password', authController.forgotPassword);
-authRouter.post('/reset-password', authController.resetPassword);
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
 
-authRouter.get('/me', authenticate, authController.getMe);
+  router.post('/register', authRateLimit, authController.register);
+  router.post('/login', authRateLimit, authController.login);
+  router.post('/logout', authController.logout);
+  router.post('/refresh', authRateLimit, authController.refreshSession);
+  router.post('/forgot-password', authRateLimit, authController.forgotPassword);
+  router.post('/reset-password', authRateLimit, authController.resetPassword);
+  router.get('/me', authenticate, authController.getMe);
+
+  return router;
+}

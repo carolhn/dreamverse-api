@@ -4,6 +4,7 @@ export type Env = yup.InferType<typeof envSchema>;
 export type SupabaseEnv = yup.InferType<typeof supabaseEnvSchema>;
 export type AiEnv = yup.InferType<typeof aiEnvSchema>;
 export type StorageEnv = yup.InferType<typeof storageEnvSchema>;
+export type SecurityEnv = yup.InferType<typeof securityEnvSchema>;
 
 const envSchema = yup.object({
   NODE_ENV: yup.string().oneOf(['development', 'test', 'production']).default('development'),
@@ -188,6 +189,52 @@ export function parseStorageEnv(environment: NodeJS.ProcessEnv): StorageEnv {
       const fields = error.inner.map((issue) => issue.path);
 
       throw new Error(`Invalid storage configuration: ${fields.join(', ')}`, { cause: error });
+    }
+
+    throw error;
+  }
+}
+
+const securityEnvSchema = yup.object({
+  CORS_ALLOWED_ORIGINS: yup
+    .string()
+    .trim()
+    .required()
+    .test('valid-origins', 'Invalid CORS origins.', (value) => {
+      return value
+        .split(',')
+        .map((origin) => origin.trim())
+        .every((origin) => {
+          try {
+            const url = new URL(origin);
+
+            return ['http:', 'https:'].includes(url.protocol) && url.origin === origin;
+          } catch {
+            return false;
+          }
+        });
+    }),
+
+  AUTH_RATE_LIMIT_WINDOW_MS: yup.number().integer().positive().default(900_000),
+
+  AUTH_RATE_LIMIT_MAX: yup.number().integer().positive().default(20),
+
+  AI_RATE_LIMIT_WINDOW_MS: yup.number().integer().positive().default(60_000),
+
+  AI_RATE_LIMIT_MAX: yup.number().integer().positive().default(15),
+});
+
+export function parseSecurityEnv(environment: NodeJS.ProcessEnv): SecurityEnv {
+  try {
+    return securityEnvSchema.validateSync(environment, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+  } catch (error) {
+    if (error instanceof yup.ValidationError) {
+      const fields = error.inner.map((issue) => issue.path);
+
+      throw new Error(`Invalid security configuration: ${fields.join(', ')}`, { cause: error });
     }
 
     throw error;

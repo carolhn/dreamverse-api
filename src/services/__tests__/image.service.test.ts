@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAiEnv } from '../../config/env.js';
 import { AiProviderError } from '../../errors/ai-provider-error.js';
+import { AppError } from '../../errors/app-error.js';
 import { generateImageWithCloudflare } from '../cloudflare.service.js';
 import { createImageService } from '../image.service.js';
 import type { ImageGenerationInput } from '../../schemas/image.schemas.js';
@@ -32,13 +33,13 @@ describe('Image Service', () => {
   const cloudflareMock = vi.mocked(generateImageWithCloudflare);
 
   const usageService = {
-    reserveImage: vi.fn(),
+    reserveImage: vi.fn<() => Promise<boolean>>(),
   };
 
   beforeEach(() => {
     vi.resetAllMocks();
 
-    usageService.reserveImage.mockReturnValue(true);
+    usageService.reserveImage.mockResolvedValue(true);
 
     cloudflareMock.mockResolvedValue(imageResponse);
   });
@@ -256,7 +257,7 @@ describe('Image Service', () => {
     });
 
     it('should reject requests when the image quota is exhausted', async () => {
-      usageService.reserveImage.mockReturnValue(false);
+      usageService.reserveImage.mockResolvedValue(false);
 
       const service = createService();
 
@@ -291,7 +292,7 @@ describe('Image Service', () => {
     });
 
     it('should not call Cloudflare again when the quota is exhausted', async () => {
-      usageService.reserveImage.mockReturnValueOnce(true).mockReturnValueOnce(false);
+      usageService.reserveImage.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
       const service = createService();
 
@@ -369,6 +370,24 @@ describe('Image Service', () => {
 
       expect(cloudflareMock).toHaveBeenCalledOnce();
       expect(usageService.reserveImage).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('Usage persistence failures', () => {
+    it('should not call Cloudflare when image usage reservation fails', async () => {
+      usageService.reserveImage.mockRejectedValueOnce(
+        new AppError('AI usage control is temporarily unavailable.', 503, 'AI_USAGE_UNAVAILABLE'),
+      );
+
+      const service = createService();
+
+      await expect(service.generate(input)).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'AI_USAGE_UNAVAILABLE',
+      });
+
+      expect(usageService.reserveImage).toHaveBeenCalledOnce();
+      expect(cloudflareMock).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,9 +1,16 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { createDatabase } from './config/database.js';
-import { parseAiEnv, parseEnv, parseStorageEnv, parseSupabaseEnv } from './config/env.js';
+import {
+  parseAiEnv,
+  parseEnv,
+  parseSecurityEnv,
+  parseStorageEnv,
+  parseSupabaseEnv,
+} from './config/env.js';
 import { createAudioUploadMiddleware } from './middlewares/audio-upload.middleware.js';
 import { startModels } from './models/index.js';
+import { createAiUsageStore } from './services/ai-usage-store.service.js';
 import { createAiUsageService } from './services/ai-usage.service.js';
 import { createAiService } from './services/ai.service.js';
 import { createDreamImageService } from './services/dream-image.service.js';
@@ -21,8 +28,13 @@ async function startServer(): Promise<void> {
 
   const storageEnv = parseStorageEnv(process.env);
 
-  const usageService = createAiUsageService(aiEnv);
+  const securityEnv = parseSecurityEnv(process.env);
 
+  const database = createDatabase(process.env);
+
+  const usageStore = createAiUsageStore(database);
+
+  const usageService = createAiUsageService(aiEnv, usageStore);
   const aiService = createAiService(aiEnv, usageService);
 
   const transcriptionService = createTranscriptionService(aiEnv, usageService);
@@ -37,18 +49,22 @@ async function startServer(): Promise<void> {
 
   const audioUpload = createAudioUploadMiddleware(aiEnv);
 
-  const database = createDatabase(process.env);
-
   try {
     await database.authenticate();
 
     startModels(database);
 
-    const app = createApp(aiService, transcriptionService, audioUpload, {
-      imageService,
-      draftService,
-      dreamImageService,
-    });
+    const app = createApp(
+      aiService,
+      transcriptionService,
+      audioUpload,
+      {
+        imageService,
+        draftService,
+        dreamImageService,
+      },
+      securityEnv,
+    );
 
     app.listen(env.PORT, () => {
       console.log(`DreamVerse API running at http://localhost:${env.PORT}`);

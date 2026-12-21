@@ -1,26 +1,18 @@
 import type { AiEnv } from '../config/env.js';
+import type { AiUsageScope } from '../models/ai-usage.model.js';
 import type { AiMessage, AiProvider, AiUsage } from '../types/ai.types.js';
+import type { createAiUsageStore, UsageSnapshotEntry } from './ai-usage-store.service.js';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const ONE_MILLION = 1_000_000;
-
 const MIN_AUDIO_SECONDS = 10;
 
-interface UsageEntry {
-  provider: AiProvider;
-  timestamp: number;
-  units: number;
-}
+type AiUsageStore = ReturnType<typeof createAiUsageStore>;
 
 interface UsageReservation {
-  settle: (usage: AiUsage | null) => void;
-}
-
-interface TranscriptionUsageEntry {
-  timestamp: number;
-  seconds: number;
+  settle: (usage: AiUsage | null) => Promise<void>;
 }
 
 export function calculateUsageLimit(limit: number, percentage: number): number {
@@ -34,10 +26,17 @@ function estimateInputTokens(messages: AiMessage[]): number {
   );
 }
 
-export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
-  let entries: UsageEntry[] = [];
-  let transcriptionEntries: TranscriptionUsageEntry[] = [];
+function sumUnits(entries: readonly UsageSnapshotEntry[]): number {
+  return entries.reduce((total, entry) => total + entry.units, 0);
+}
 
+function getDailyEntries(entries: readonly UsageSnapshotEntry[], timestamp: number) {
+  const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
+
+  return entries.filter((entry) => entry.timestamp >= dayStart);
+}
+
+export function createAiUsageService(env: AiEnv, store: AiUsageStore) {
   const percentage = env.AI_USAGE_LIMIT_PERCENTAGE;
 
   const limits = {
@@ -50,14 +49,11 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
       env.GROQ_TRANSCRIPTION_REQUESTS_PER_MINUTE,
       percentage,
     ),
-
     groqTranscriptionRequestsPerDay: calculateUsageLimit(
       env.GROQ_TRANSCRIPTION_REQUESTS_PER_DAY,
       percentage,
     ),
-
     groqAudioSecondsPerHour: calculateUsageLimit(env.GROQ_AUDIO_SECONDS_PER_HOUR, percentage),
-
     groqAudioSecondsPerDay: calculateUsageLimit(env.GROQ_AUDIO_SECONDS_PER_DAY, percentage),
   };
 
@@ -74,23 +70,11 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
     return Math.max(1, Math.ceil(neurons));
   }
 
-  function sumUnits(items: UsageEntry[]): number {
-    return items.reduce((total, entry) => total + entry.units, 0);
-  }
-
-  function reserve(provider: AiProvider, messages: AiMessage[]): UsageReservation | null {
-    const timestamp = now();
-
-    const minuteStart = timestamp - MINUTE_MS;
-    const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
-
-    entries = entries.filter(
-      (entry) => entry.timestamp >= dayStart || entry.timestamp > minuteStart,
-    );
-
-    const dailyEntries = entries.filter(
-      (entry) => entry.provider === provider && entry.timestamp >= dayStart,
-    );
+  async function reserve(
+    provider: AiProvider,
+    messages: AiMessage[],
+  ): Promise<UsageReservation | null> {
+    const scope: AiUsageScope = provider === 'groq' ? 'groq_text' : 'cloudflare';
 
     const estimatedUnits = calculateUnits(
       provider,
@@ -98,35 +82,35 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
       env.AI_MAX_OUTPUT_TOKENS,
     );
 
-    if (provider === 'groq') {
-      const minuteEntries = entries.filter(
-        (entry) => entry.provider === provider && entry.timestamp > minuteStart,
-      );
+    const reservationId = await store.reserve(scope, (entries, timestamp) => {
+      const dailyEntries = getDailyEntries(entries, timestamp);
 
-      if (
-        minuteEntries.length >= limits.groqRequestsPerMinute ||
-        dailyEntries.length >= limits.groqRequestsPerDay ||
-        sumUnits(minuteEntries) + estimatedUnits > limits.groqTokensPerMinute ||
-        sumUnits(dailyEntries) + estimatedUnits > limits.groqTokensPerDay
-      ) {
+      if (provider === 'groq') {
+        const minuteEntries = entries.filter((entry) => entry.timestamp > timestamp - MINUTE_MS);
+
+        if (
+          minuteEntries.length >= limits.groqRequestsPerMinute ||
+          dailyEntries.length >= limits.groqRequestsPerDay ||
+          sumUnits(minuteEntries) + estimatedUnits > limits.groqTokensPerMinute ||
+          sumUnits(dailyEntries) + estimatedUnits > limits.groqTokensPerDay
+        ) {
+          return null;
+        }
+      } else if (sumUnits(dailyEntries) + estimatedUnits > limits.cloudflareNeuronsPerDay) {
         return null;
       }
-    } else if (sumUnits(dailyEntries) + estimatedUnits > limits.cloudflareNeuronsPerDay) {
+
+      return estimatedUnits;
+    });
+
+    if (reservationId === null) {
       return null;
     }
-
-    const entry: UsageEntry = {
-      provider,
-      timestamp,
-      units: estimatedUnits,
-    };
-
-    entries.push(entry);
 
     let settled = false;
 
     return {
-      settle(usage) {
+      async settle(usage) {
         if (settled) {
           return;
         }
@@ -134,42 +118,31 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
         settled = true;
 
         if (usage) {
-          entry.units = calculateUnits(provider, usage.inputTokens, usage.outputTokens);
+          const units = calculateUnits(provider, usage.inputTokens, usage.outputTokens);
+
+          await store.settle(scope, reservationId, units);
         }
       },
     };
   }
 
-  function reserveImage(): boolean {
-    const timestamp = now();
-
-    const minuteStart = timestamp - MINUTE_MS;
-    const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
-
-    entries = entries.filter(
-      (entry) => entry.timestamp >= dayStart || entry.timestamp > minuteStart,
-    );
-
-    const dailyEntries = entries.filter(
-      (entry) => entry.provider === 'cloudflare' && entry.timestamp >= dayStart,
-    );
-
+  async function reserveImage(): Promise<boolean> {
     const estimatedUnits = env.CLOUDFLARE_IMAGE_NEURONS_PER_REQUEST;
 
-    if (sumUnits(dailyEntries) + estimatedUnits > limits.cloudflareNeuronsPerDay) {
-      return false;
-    }
+    const reservationId = await store.reserve('cloudflare', (entries, timestamp) => {
+      const dailyEntries = getDailyEntries(entries, timestamp);
 
-    entries.push({
-      provider: 'cloudflare',
-      timestamp,
-      units: estimatedUnits,
+      if (sumUnits(dailyEntries) + estimatedUnits > limits.cloudflareNeuronsPerDay) {
+        return null;
+      }
+
+      return estimatedUnits;
     });
 
-    return true;
+    return reservationId !== null;
   }
 
-  function reserveTranscription(durationSeconds: number): boolean {
+  async function reserveTranscription(durationSeconds: number): Promise<boolean> {
     if (
       !Number.isFinite(durationSeconds) ||
       durationSeconds <= 0 ||
@@ -178,43 +151,28 @@ export function createAiUsageService(env: AiEnv, now: () => number = Date.now) {
       return false;
     }
 
-    const timestamp = now();
-
-    const minuteStart = timestamp - MINUTE_MS;
-    const hourStart = timestamp - HOUR_MS;
-    const dayStart = Math.floor(timestamp / DAY_MS) * DAY_MS;
-
-    transcriptionEntries = transcriptionEntries.filter(
-      (entry) => entry.timestamp >= dayStart || entry.timestamp > hourStart,
-    );
-
-    const minuteEntries = transcriptionEntries.filter((entry) => entry.timestamp > minuteStart);
-
-    const hourlyEntries = transcriptionEntries.filter((entry) => entry.timestamp > hourStart);
-
-    const dailyEntries = transcriptionEntries.filter((entry) => entry.timestamp >= dayStart);
-
     const reservedSeconds = Math.max(MIN_AUDIO_SECONDS, Math.ceil(durationSeconds));
 
-    const hourlySeconds = hourlyEntries.reduce((total, entry) => total + entry.seconds, 0);
+    const reservationId = await store.reserve('groq_transcription', (entries, timestamp) => {
+      const minuteEntries = entries.filter((entry) => entry.timestamp > timestamp - MINUTE_MS);
 
-    const dailySeconds = dailyEntries.reduce((total, entry) => total + entry.seconds, 0);
+      const hourlyEntries = entries.filter((entry) => entry.timestamp > timestamp - HOUR_MS);
 
-    if (
-      minuteEntries.length >= limits.groqTranscriptionRequestsPerMinute ||
-      dailyEntries.length >= limits.groqTranscriptionRequestsPerDay ||
-      hourlySeconds + reservedSeconds > limits.groqAudioSecondsPerHour ||
-      dailySeconds + reservedSeconds > limits.groqAudioSecondsPerDay
-    ) {
-      return false;
-    }
+      const dailyEntries = getDailyEntries(entries, timestamp);
 
-    transcriptionEntries.push({
-      timestamp,
-      seconds: reservedSeconds,
+      if (
+        minuteEntries.length >= limits.groqTranscriptionRequestsPerMinute ||
+        dailyEntries.length >= limits.groqTranscriptionRequestsPerDay ||
+        sumUnits(hourlyEntries) + reservedSeconds > limits.groqAudioSecondsPerHour ||
+        sumUnits(dailyEntries) + reservedSeconds > limits.groqAudioSecondsPerDay
+      ) {
+        return null;
+      }
+
+      return reservedSeconds;
     });
 
-    return true;
+    return reservationId !== null;
   }
 
   return {
