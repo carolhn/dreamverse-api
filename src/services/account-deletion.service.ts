@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { AccountDeletion, Dream, DreamImage, User } from '../models/index.js';
 import { lockAccount } from './account-lock.service.js';
+import { requireDatabase } from './service.utils.js';
 import type { createSupabaseAdmin } from '../config/supabase.js';
 import type { createImageDraftService } from './image-draft.service.js';
 import type { createStorageService } from './storage.service.js';
@@ -14,16 +15,6 @@ type DraftService = Pick<ReturnType<typeof createImageDraftService>, 'discardAll
 type AuthAdmin = Pick<ReturnType<typeof createSupabaseAdmin>['auth']['admin'], 'deleteUser'>;
 
 const STORAGE_BATCH_SIZE = 100;
-
-function getDatabase() {
-  const database = AccountDeletion.sequelize;
-
-  if (!database) {
-    throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');
-  }
-
-  return database;
-}
 
 async function requireDeletion(userId: string, transaction: Transaction): Promise<AccountDeletion> {
   const deletion = await AccountDeletion.findByPk(userId, {
@@ -44,7 +35,7 @@ export function createAccountDeletionService(
   authAdmin: AuthAdmin,
 ) {
   async function deleteAccount(userId: string): Promise<void> {
-    const database = getDatabase();
+    const database = requireDatabase(AccountDeletion.sequelize);
 
     try {
       await database.transaction(async (transaction) => {

@@ -1,12 +1,13 @@
 import { QueryTypes } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { AccountDeletion } from '../models/index.js';
+import { requireDatabase } from './service.utils.js';
 import type { Transaction } from 'sequelize';
 
 const LOCK_NAMESPACE = 42021;
 
 export async function lockAccount(userId: string, transaction: Transaction): Promise<void> {
-  const database = AccountDeletion.sequelize;
+  const database = requireDatabase(AccountDeletion.sequelize);
 
   if (!database) {
     throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');
@@ -60,7 +61,7 @@ export async function withAccountWrite<T>(
   userId: string,
   operation: () => T | Promise<T>,
 ): Promise<T> {
-  const database = AccountDeletion.sequelize;
+  const database = requireDatabase(AccountDeletion.sequelize);
 
   if (!database) {
     throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');

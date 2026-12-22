@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { Dream, DreamImage } from '../models/index.js';
 import { assertAccountWritable } from './account-lock.service.js';
+import { requireDatabase } from './service.utils.js';
 import type { createImageDraftService } from './image-draft.service.js';
 import type { createStorageService } from './storage.service.js';
 import type { Transaction } from 'sequelize';
@@ -12,16 +13,6 @@ type StorageService = Pick<
   ReturnType<typeof createStorageService>,
   'upload' | 'download' | 'remove'
 >;
-
-function getDatabase() {
-  const database = Dream.sequelize;
-
-  if (!database) {
-    throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');
-  }
-
-  return database;
-}
 
 async function requireOwnedDream(
   userId: string,
@@ -86,7 +77,7 @@ export function createDreamImageService(
   draftService: ImageDraftService,
 ) {
   async function saveImage(userId: string, dreamId: string, draftId: string) {
-    const database = getDatabase();
+    const database = requireDatabase(Dream.sequelize);
 
     let storageKey: string | undefined;
 
@@ -180,7 +171,7 @@ export function createDreamImageService(
   }
 
   async function deleteImage(userId: string, dreamId: string, imageId: string): Promise<void> {
-    const database = getDatabase();
+    const database = requireDatabase(Dream.sequelize);
 
     await database.transaction(async (transaction) => {
       await assertAccountWritable(userId, transaction);

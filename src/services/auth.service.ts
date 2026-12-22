@@ -2,6 +2,7 @@ import { createSupabase } from '../config/supabase.js';
 import { AppError } from '../errors/app-error.js';
 import { AccountDeletion, User } from '../models/index.js';
 import { assertAccountWritable } from './account-lock.service.js';
+import { requireDatabase } from './service.utils.js';
 import type {
   ForgotPasswordInput,
   LoginInput,
@@ -170,11 +171,7 @@ export async function syncUserProfile(identity: SupabaseUser) {
     throw new AppError('Invalid user profile.', 422, 'INVALID_USER_PROFILE');
   }
 
-  const database = User.sequelize;
-
-  if (!database) {
-    throw new AppError('Database is not initialized.', 500, 'DATABASE_NOT_INITIALIZED');
-  }
+  const database = requireDatabase(User.sequelize);
 
   return database.transaction(async (transaction) => {
     await assertAccountWritable(identity.id, transaction);
