@@ -29,6 +29,12 @@ export const conversationMessageSchema = yup
   })
   .required();
 
+export const conversationHistorySchema = yup
+  .array()
+  .of(conversationMessageSchema)
+  .max(6)
+  .required();
+
 export const interpretDreamSchema = yup
   .object({
     content: dreamContentSchema,
@@ -58,7 +64,7 @@ export const dreamConversationSchema = yup
       })
       .required(),
 
-    history: yup.array().of(conversationMessageSchema).max(6).required(),
+    history: conversationHistorySchema,
 
     message: conversationTextSchema,
   })

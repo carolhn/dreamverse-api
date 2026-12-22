@@ -1,10 +1,10 @@
 import * as yup from 'yup';
 import { dreamIdSchema } from './dream-box.schemas.js';
-import { dreamConversationSchema, interpretDreamSchema } from './dream.schemas.js';
+import { conversationHistorySchema, interpretDreamSchema } from './dream.schemas.js';
 
-export const imageGenerationSchema = interpretDreamSchema.concat(
-  dreamConversationSchema.pick(['history']),
-);
+export const imageGenerationSchema = interpretDreamSchema.shape({
+  history: conversationHistorySchema,
+});
 
 export const saveImageSchema = yup
   .object({
