@@ -45,16 +45,6 @@ export const components: OpenAPIV3.ComponentsObject = {
       },
     },
 
-    MessageResponse: {
-      type: 'object',
-      required: ['message'],
-      properties: {
-        message: {
-          type: 'string',
-        },
-      },
-    },
-
     User: {
       type: 'object',
       required: ['id', 'email', 'firstName', 'lastName', 'avatarUrl'],

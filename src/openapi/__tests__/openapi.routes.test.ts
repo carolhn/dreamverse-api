@@ -13,23 +13,17 @@ describe('OpenAPI Routes', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
-
   describe('GET /openapi.json', () => {
-    it('should return the OpenAPI specification', async () => {
+    it('should expose the OpenAPI specification without authentication', async () => {
       const response = await request(createApp()).get('/openapi.json');
 
       expect(response.status).toBe(200);
 
       expect(response.headers['content-type']).toContain('application/json');
 
-      expect(response.body).toEqual(openApiDocument);
-    });
-
-    it('should expose the specification without authentication', async () => {
-      const response = await request(createApp()).get('/openapi.json');
-
-      expect(response.status).toBe(200);
       expect(response.body.openapi).toBe('3.0.3');
+
+      expect(response.body).toEqual(openApiDocument);
     });
   });
 
@@ -52,20 +46,16 @@ describe('OpenAPI Routes', () => {
   });
 
   describe('Security headers', () => {
-    it('should preserve the Content Security Policy', async () => {
+    it('should preserve security headers and allow binary image previews', async () => {
       const response = await request(createApp()).get('/docs/');
 
       expect(response.headers['content-security-policy']).toContain("script-src 'self'");
 
+      expect(response.headers['content-security-policy']).toContain("img-src 'self' data: blob:");
+
       expect(response.headers['x-content-type-options']).toBe('nosniff');
 
       expect(response.headers['x-powered-by']).toBeUndefined();
-    });
-
-    it('should allow binary image previews in the documentation', async () => {
-      const response = await request(createApp()).get('/docs/');
-
-      expect(response.headers['content-security-policy']).toContain("img-src 'self' data: blob:");
     });
 
     it('should not upgrade insecure requests in development documentation', async () => {

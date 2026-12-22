@@ -1,42 +1,11 @@
+import { commonResponses, dreamIdParameter } from '../shared.js';
 import type { OpenAPIV3 } from 'openapi-types';
-
-const commonResponses: OpenAPIV3.ResponsesObject = {
-  400: {
-    $ref: '#/components/responses/BadRequest',
-  },
-  401: {
-    $ref: '#/components/responses/Unauthorized',
-  },
-  403: {
-    $ref: '#/components/responses/Forbidden',
-  },
-  429: {
-    $ref: '#/components/responses/TooManyRequests',
-  },
-  500: {
-    $ref: '#/components/responses/InternalServerError',
-  },
-  503: {
-    $ref: '#/components/responses/ServiceUnavailable',
-  },
-};
 
 const draftIdParameter: OpenAPIV3.ParameterObject = {
   name: 'id',
   in: 'path',
   required: true,
   description: 'Unique identifier of the temporary image.',
-  schema: {
-    type: 'string',
-    format: 'uuid',
-  },
-};
-
-const dreamIdParameter: OpenAPIV3.ParameterObject = {
-  name: 'id',
-  in: 'path',
-  required: true,
-  description: 'Unique identifier of the saved dream.',
   schema: {
     type: 'string',
     format: 'uuid',

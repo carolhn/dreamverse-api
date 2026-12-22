@@ -1,26 +1,10 @@
+import { commonResponses } from '../shared.js';
 import type { OpenAPIV3 } from 'openapi-types';
 
-const commonResponses: OpenAPIV3.ResponsesObject = {
-  400: {
-    $ref: '#/components/responses/BadRequest',
-  },
-  401: {
-    $ref: '#/components/responses/Unauthorized',
-  },
-  403: {
-    $ref: '#/components/responses/Forbidden',
-  },
-  429: {
-    $ref: '#/components/responses/TooManyRequests',
-  },
-  500: {
-    $ref: '#/components/responses/InternalServerError',
-  },
+const dreamResponses: OpenAPIV3.ResponsesObject = {
+  ...commonResponses,
   502: {
     $ref: '#/components/responses/BadGateway',
-  },
-  503: {
-    $ref: '#/components/responses/ServiceUnavailable',
   },
 };
 
@@ -64,7 +48,7 @@ export const dreamPaths: OpenAPIV3.PathsObject = {
           },
         },
 
-        ...commonResponses,
+        ...dreamResponses,
       },
     },
   },

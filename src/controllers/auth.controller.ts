@@ -1,5 +1,3 @@
-import { ValidationError } from 'yup';
-import { AppError } from '../errors/app-error.js';
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -9,26 +7,11 @@ import {
   resetPasswordSchema,
 } from '../schemas/auth.schemas.js';
 import * as authService from '../services/auth.service.js';
+import { requireAuthUser, validateInput } from './controller.utils.js';
 import type { RequestHandler } from 'express';
-import type { Schema } from 'yup';
-
-function validate<T>(schema: Schema<T>, body: unknown): T {
-  try {
-    return schema.validateSync(body, {
-      abortEarly: false,
-      strict: true,
-    });
-  } catch (error) {
-    if (error instanceof ValidationError) {
-      throw new AppError('Invalid request body.', 400, 'VALIDATION_ERROR');
-    }
-
-    throw error;
-  }
-}
 
 export const register: RequestHandler = async (req, res) => {
-  const input = validate(registerSchema, req.body);
+  const input = validateInput(registerSchema, req.body, 'body');
 
   await authService.register(input);
 
@@ -38,7 +21,7 @@ export const register: RequestHandler = async (req, res) => {
 };
 
 export const login: RequestHandler = async (req, res) => {
-  const input = validate(loginSchema, req.body);
+  const input = validateInput(loginSchema, req.body, 'body');
 
   const result = await authService.login(input);
 
@@ -46,7 +29,7 @@ export const login: RequestHandler = async (req, res) => {
 };
 
 export const logout: RequestHandler = async (req, res) => {
-  const input = validate(logoutSchema, req.body);
+  const input = validateInput(logoutSchema, req.body, 'body');
 
   await authService.logout(input);
 
@@ -54,7 +37,7 @@ export const logout: RequestHandler = async (req, res) => {
 };
 
 export const refreshSession: RequestHandler = async (req, res) => {
-  const input = validate(refreshSessionSchema, req.body);
+  const input = validateInput(refreshSessionSchema, req.body, 'body');
 
   const result = await authService.refreshSession(input);
 
@@ -62,7 +45,7 @@ export const refreshSession: RequestHandler = async (req, res) => {
 };
 
 export const forgotPassword: RequestHandler = async (req, res) => {
-  const input = validate(forgotPasswordSchema, req.body);
+  const input = validateInput(forgotPasswordSchema, req.body, 'body');
 
   await authService.forgotPassword(input);
 
@@ -72,7 +55,7 @@ export const forgotPassword: RequestHandler = async (req, res) => {
 };
 
 export const resetPassword: RequestHandler = async (req, res) => {
-  const input = validate(resetPasswordSchema, req.body);
+  const input = validateInput(resetPasswordSchema, req.body, 'body');
 
   await authService.resetPassword(input);
 
@@ -80,11 +63,9 @@ export const resetPassword: RequestHandler = async (req, res) => {
 };
 
 export const getMe: RequestHandler = async (req, res) => {
-  if (!req.authUser) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
+  const identity = requireAuthUser(req);
 
-  const user = await authService.syncUserProfile(req.authUser);
+  const user = await authService.syncUserProfile(identity);
 
   res.status(200).json(user);
 };

@@ -1,5 +1,6 @@
 import multer from 'multer';
 import { parseBuffer } from 'music-metadata';
+import { AUDIO_EXTENSIONS } from '../config/audio-formats.js';
 import { AppError } from '../errors/app-error.js';
 import type { AiEnv } from '../config/env.js';
 import type { RequestHandler } from 'express';
@@ -9,20 +10,6 @@ declare module 'express-serve-static-core' {
     audioDurationSeconds?: number;
   }
 }
-
-const ALLOWED_AUDIO_TYPES = new Set([
-  'audio/webm',
-  'audio/ogg',
-  'application/ogg',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/mp4',
-  'audio/x-m4a',
-  'audio/flac',
-  'audio/x-flac',
-]);
 
 export function createAudioUploadMiddleware(env: AiEnv): RequestHandler {
   const upload = multer({
@@ -36,7 +23,7 @@ export function createAudioUploadMiddleware(env: AiEnv): RequestHandler {
     },
 
     fileFilter: (_req, file, callback) => {
-      if (!ALLOWED_AUDIO_TYPES.has(file.mimetype)) {
+      if (!AUDIO_EXTENSIONS.has(file.mimetype)) {
         callback(new AppError('Unsupported audio format.', 415, 'UNSUPPORTED_AUDIO_FORMAT'));
 
         return;

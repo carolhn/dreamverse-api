@@ -1,37 +1,12 @@
-import { ValidationError } from 'yup';
-import { AppError } from '../errors/app-error.js';
 import { dreamIdSchema, listDreamsSchema } from '../schemas/dream-box.schemas.js';
 import { syncUserProfile } from '../services/auth.service.js';
 import * as dreamBoxService from '../services/dream-box.service.js';
+import { requireAuthUser, validateInput } from './controller.utils.js';
 import type { SaveDreamInput } from '../schemas/dream-box.schemas.js';
-import type { Request, RequestHandler } from 'express';
-import type { Schema } from 'yup';
-
-function requireUser(req: Request) {
-  if (!req.authUser) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
-
-  return req.authUser;
-}
-
-function validate<T>(schema: Schema<T>, value: unknown): T {
-  try {
-    return schema.validateSync(value, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-  } catch (error) {
-    if (error instanceof ValidationError) {
-      throw new AppError('Invalid request parameters.', 400, 'VALIDATION_ERROR');
-    }
-
-    throw error;
-  }
-}
+import type { RequestHandler } from 'express';
 
 export const saveDream: RequestHandler = async (req, res) => {
-  const identity = requireUser(req);
+  const identity = requireAuthUser(req);
 
   const input = req.body as SaveDreamInput;
 
@@ -43,31 +18,31 @@ export const saveDream: RequestHandler = async (req, res) => {
 };
 
 export const listDreams: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const { id: userId } = requireAuthUser(req);
 
-  const input = validate(listDreamsSchema, req.query);
+  const input = validateInput(listDreamsSchema, req.query, 'parameters');
 
-  const result = await dreamBoxService.listDreams(user.id, input);
+  const result = await dreamBoxService.listDreams(userId, input);
 
   res.status(200).json(result);
 };
 
 export const getDream: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const { id: userId } = requireAuthUser(req);
 
-  const dreamId = validate(dreamIdSchema, req.params.id);
+  const dreamId = validateInput(dreamIdSchema, req.params.id, 'parameters');
 
-  const result = await dreamBoxService.getDream(user.id, dreamId);
+  const result = await dreamBoxService.getDream(userId, dreamId);
 
   res.status(200).json(result);
 };
 
 export const deleteDream: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const { id: userId } = requireAuthUser(req);
 
-  const dreamId = validate(dreamIdSchema, req.params.id);
+  const dreamId = validateInput(dreamIdSchema, req.params.id, 'parameters');
 
-  await dreamBoxService.deleteDream(user.id, dreamId);
+  await dreamBoxService.deleteDream(userId, dreamId);
 
   res.status(204).end();
 };

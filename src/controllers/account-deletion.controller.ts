@@ -1,4 +1,4 @@
-import { AppError } from '../errors/app-error.js';
+import { requireAuthUser } from './controller.utils.js';
 import type { createAccountDeletionService } from '../services/account-deletion.service.js';
 import type { RequestHandler } from 'express';
 
@@ -6,11 +6,9 @@ type AccountDeletionService = ReturnType<typeof createAccountDeletionService>;
 
 export function createAccountDeletionController(accountDeletionService: AccountDeletionService) {
   const deleteAccount: RequestHandler = async (req, res) => {
-    if (!req.authUser) {
-      throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-    }
+    const user = requireAuthUser(req);
 
-    await accountDeletionService.deleteAccount(req.authUser.id);
+    await accountDeletionService.deleteAccount(user.id);
 
     res.status(204).end();
   };

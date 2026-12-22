@@ -1,5 +1,5 @@
 import { AiProviderError } from '../errors/ai-provider-error.js';
-import { requestChatCompletion } from './ai-provider.service.js';
+import { requestChatCompletion, requestProviderJson } from './ai-provider.service.js';
 import type { AiEnv } from '../config/env.js';
 import type { AiImageResponse, AiMessage, AiResponse } from '../types/ai.types.js';
 
@@ -65,68 +65,49 @@ export async function generateImageWithCloudflare(
 
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
 
-  const signal = AbortSignal.timeout(env.CLOUDFLARE_IMAGE_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+  return requestProviderJson(
+    {
+      provider: 'cloudflare',
+      url,
+      apiKey: env.CLOUDFLARE_API_TOKEN,
+      timeout: env.CLOUDFLARE_IMAGE_TIMEOUT_MS,
+      body: {
         prompt,
         steps: IMAGE_STEPS,
-      }),
-      signal,
-    });
+      },
+    },
+    (responseData) => {
+      const data = responseData as CloudflareImageResponse | null;
 
-    if (!response.ok) {
-      throw new AiProviderError('cloudflare', 'http', response.status);
-    }
+      const image = data?.result?.image;
 
-    let data: CloudflareImageResponse | null;
+      if (
+        data?.success !== true ||
+        typeof image !== 'string' ||
+        image.length === 0 ||
+        image.length > MAX_BASE64_LENGTH
+      ) {
+        throw new AiProviderError('cloudflare', 'invalid_response');
+      }
 
-    try {
-      data = (await response.json()) as CloudflareImageResponse;
-    } catch {
-      throw new AiProviderError('cloudflare', signal.aborted ? 'timeout' : 'invalid_response');
-    }
+      const buffer = Buffer.from(image, 'base64');
 
-    const image = data?.result?.image;
+      if (
+        buffer.length === 0 ||
+        buffer.length > MAX_IMAGE_BYTES ||
+        buffer.toString('base64') !== image
+      ) {
+        throw new AiProviderError('cloudflare', 'invalid_response');
+      }
 
-    if (
-      data?.success !== true ||
-      typeof image !== 'string' ||
-      image.length === 0 ||
-      image.length > MAX_BASE64_LENGTH
-    ) {
-      throw new AiProviderError('cloudflare', 'invalid_response');
-    }
+      const mimeType = detectImageMimeType(buffer);
 
-    const buffer = Buffer.from(image, 'base64');
-
-    if (
-      buffer.length === 0 ||
-      buffer.length > MAX_IMAGE_BYTES ||
-      buffer.toString('base64') !== image
-    ) {
-      throw new AiProviderError('cloudflare', 'invalid_response');
-    }
-
-    const mimeType = detectImageMimeType(buffer);
-
-    return {
-      provider: 'cloudflare',
-      model,
-      buffer,
-      mimeType,
-    };
-  } catch (error) {
-    if (error instanceof AiProviderError) {
-      throw error;
-    }
-
-    throw new AiProviderError('cloudflare', signal.aborted ? 'timeout' : 'network');
-  }
+      return {
+        provider: 'cloudflare',
+        model,
+        buffer,
+        mimeType,
+      };
+    },
+  );
 }
