@@ -1,7 +1,10 @@
 import * as yup from 'yup';
-import { dreamInterpretationSchema, interpretDreamSchema } from './dream.schemas.js';
+import {
+  conversationMessageSchema,
+  dreamInterpretationSchema,
+  interpretDreamSchema,
+} from './dream.schemas.js';
 import type { DreamSource } from '../models/dream.model.js';
-import type { MessageRole } from '../models/message.model.js';
 
 export type SaveDreamInput = yup.InferType<typeof saveDreamSchema>;
 export type ListDreamsInput = yup.InferType<typeof listDreamsSchema>;
@@ -24,24 +27,11 @@ const dreamedAtSchema = yup
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
   });
 
-const messageSchema = yup
-  .object({
-    role: yup.mixed<MessageRole>().oneOf(['user', 'assistant']).required(),
-    content: yup
-      .string()
-      .transform((_value, originalValue: unknown) =>
-        typeof originalValue === 'string' ? originalValue.trim() : originalValue,
-      )
-      .max(500)
-      .required(),
-  })
-  .required();
-
 export const saveDreamSchema = interpretDreamSchema.shape({
   source: yup.mixed<DreamSource>().oneOf(['text', 'audio']).required(),
   result: dreamInterpretationSchema.strict().required(),
   dreamedAt: dreamedAtSchema,
-  history: yup.array().of(messageSchema).max(30).default([]),
+  history: yup.array().of(conversationMessageSchema).max(30).default([]),
 });
 
 export const listDreamsSchema = yup
