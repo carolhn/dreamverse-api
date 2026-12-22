@@ -1,8 +1,10 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
+import { openApiDocument } from './openapi/index.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createDreamRouter } from './routes/dream.routes.js';
 import { createDreamService } from './services/dream.service.js';
@@ -45,6 +47,31 @@ export function createApp(
   );
 
   app.use(express.json());
+
+  app.get('/openapi.json', (_req, res) => {
+    res.status(200).json(openApiDocument);
+  });
+
+  app.use(
+    '/docs',
+    helmet.contentSecurityPolicy({
+      directives: {
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        upgradeInsecureRequests: app.get('env') === 'development' ? null : [],
+      },
+    }),
+    swaggerUi.serve,
+    swaggerUi.setup(null, {
+      customSiteTitle: 'DreamVerse API Documentation',
+      swaggerOptions: {
+        url: '/openapi.json',
+        persistAuthorization: false,
+        validatorUrl: null,
+        docExpansion: 'none',
+        displayRequestDuration: true,
+      },
+    }),
+  );
 
   app.use('/auth', createAuthRouter(securityEnv, accountDeletionService));
 
