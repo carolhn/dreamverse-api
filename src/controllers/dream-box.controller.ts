@@ -3,17 +3,10 @@ import { AppError } from '../errors/app-error.js';
 import { dreamIdSchema, listDreamsSchema } from '../schemas/dream-box.schemas.js';
 import { syncUserProfile } from '../services/auth.service.js';
 import * as dreamBoxService from '../services/dream-box.service.js';
+import { requireAuthUser } from './controller.utils.js';
 import type { SaveDreamInput } from '../schemas/dream-box.schemas.js';
-import type { Request, RequestHandler } from 'express';
+import type { RequestHandler } from 'express';
 import type { Schema } from 'yup';
-
-function requireUser(req: Request) {
-  if (!req.authUser) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
-
-  return req.authUser;
-}
 
 function validate<T>(schema: Schema<T>, value: unknown): T {
   try {
@@ -31,7 +24,7 @@ function validate<T>(schema: Schema<T>, value: unknown): T {
 }
 
 export const saveDream: RequestHandler = async (req, res) => {
-  const identity = requireUser(req);
+  const identity = requireAuthUser(req);
 
   const input = req.body as SaveDreamInput;
 
@@ -43,7 +36,7 @@ export const saveDream: RequestHandler = async (req, res) => {
 };
 
 export const listDreams: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const user = requireAuthUser(req);
 
   const input = validate(listDreamsSchema, req.query);
 
@@ -53,7 +46,7 @@ export const listDreams: RequestHandler = async (req, res) => {
 };
 
 export const getDream: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const user = requireAuthUser(req);
 
   const dreamId = validate(dreamIdSchema, req.params.id);
 
@@ -63,7 +56,7 @@ export const getDream: RequestHandler = async (req, res) => {
 };
 
 export const deleteDream: RequestHandler = async (req, res) => {
-  const user = requireUser(req);
+  const user = requireAuthUser(req);
 
   const dreamId = validate(dreamIdSchema, req.params.id);
 

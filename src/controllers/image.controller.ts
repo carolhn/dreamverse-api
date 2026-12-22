@@ -2,23 +2,16 @@ import { ValidationError } from 'yup';
 import { AppError } from '../errors/app-error.js';
 import { dreamIdSchema } from '../schemas/dream-box.schemas.js';
 import { withAccountWrite } from '../services/account-lock.service.js';
+import { requireAuthUser } from './controller.utils.js';
 import type { ImageGenerationInput, SaveImageInput } from '../schemas/image.schemas.js';
 import type { createDreamImageService } from '../services/dream-image.service.js';
 import type { createImageDraftService } from '../services/image-draft.service.js';
 import type { createImageService } from '../services/image.service.js';
-import type { Request, RequestHandler, Response } from 'express';
+import type { RequestHandler, Response } from 'express';
 
 type ImageService = ReturnType<typeof createImageService>;
 type ImageDraftService = ReturnType<typeof createImageDraftService>;
 type DreamImageService = ReturnType<typeof createDreamImageService>;
-
-function requireUserId(req: Request): string {
-  if (!req.authUser) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
-
-  return req.authUser.id;
-}
 
 function validateId(value: unknown): string {
   try {
@@ -53,7 +46,7 @@ export function createImageController(
   dreamImageService: DreamImageService,
 ) {
   const generate: RequestHandler = async (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const input = req.body as ImageGenerationInput;
 
     const image = await imageService.generate(input);
@@ -68,7 +61,7 @@ export function createImageController(
   };
 
   const getDraft: RequestHandler = (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const draftId = validateId(req.params.id);
 
     const draft = draftService.get(userId, draftId);
@@ -77,7 +70,7 @@ export function createImageController(
   };
 
   const discardDraft: RequestHandler = (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const draftId = validateId(req.params.id);
 
     draftService.discard(userId, draftId);
@@ -86,7 +79,7 @@ export function createImageController(
   };
 
   const saveImage: RequestHandler = async (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const dreamId = validateId(req.params.id);
     const input = req.body as SaveImageInput;
 
@@ -96,7 +89,7 @@ export function createImageController(
   };
 
   const listImages: RequestHandler = async (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const dreamId = validateId(req.params.id);
 
     const images = await dreamImageService.listImages(userId, dreamId);
@@ -105,7 +98,7 @@ export function createImageController(
   };
 
   const getImage: RequestHandler = async (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const dreamId = validateId(req.params.id);
     const imageId = validateId(req.params.imageId);
 
@@ -115,7 +108,7 @@ export function createImageController(
   };
 
   const deleteImage: RequestHandler = async (req, res) => {
-    const userId = requireUserId(req);
+    const { id: userId } = requireAuthUser(req);
     const dreamId = validateId(req.params.id);
     const imageId = validateId(req.params.imageId);
 

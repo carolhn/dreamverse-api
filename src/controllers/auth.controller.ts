@@ -9,6 +9,7 @@ import {
   resetPasswordSchema,
 } from '../schemas/auth.schemas.js';
 import * as authService from '../services/auth.service.js';
+import { requireAuthUser } from './controller.utils.js';
 import type { RequestHandler } from 'express';
 import type { Schema } from 'yup';
 
@@ -80,11 +81,9 @@ export const resetPassword: RequestHandler = async (req, res) => {
 };
 
 export const getMe: RequestHandler = async (req, res) => {
-  if (!req.authUser) {
-    throw new AppError('Authentication is required.', 401, 'UNAUTHORIZED');
-  }
+  const identity = requireAuthUser(req);
 
-  const user = await authService.syncUserProfile(req.authUser);
+  const user = await authService.syncUserProfile(identity);
 
   res.status(200).json(user);
 };
