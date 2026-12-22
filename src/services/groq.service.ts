@@ -1,3 +1,4 @@
+import { AUDIO_EXTENSIONS } from '../config/audio-formats.js';
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
 import { requestChatCompletion } from './ai-provider.service.js';
@@ -7,20 +8,6 @@ import type { AiAudioInput, AiMessage, AiResponse } from '../types/ai.types.js';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 const GROQ_TRANSCRIPTION_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
-
-const AUDIO_EXTENSIONS = new Map([
-  ['audio/webm', 'webm'],
-  ['audio/ogg', 'ogg'],
-  ['application/ogg', 'ogg'],
-  ['audio/wav', 'wav'],
-  ['audio/x-wav', 'wav'],
-  ['audio/mpeg', 'mp3'],
-  ['audio/mp3', 'mp3'],
-  ['audio/mp4', 'm4a'],
-  ['audio/x-m4a', 'm4a'],
-  ['audio/flac', 'flac'],
-  ['audio/x-flac', 'flac'],
-]);
 
 export async function generateWithGroq(messages: AiMessage[], env: AiEnv): Promise<AiResponse> {
   return requestChatCompletion({
