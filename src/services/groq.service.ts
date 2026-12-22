@@ -1,7 +1,7 @@
 import { AUDIO_EXTENSIONS } from '../config/audio-formats.js';
 import { AiProviderError } from '../errors/ai-provider-error.js';
 import { AppError } from '../errors/app-error.js';
-import { requestChatCompletion } from './ai-provider.service.js';
+import { requestChatCompletion, requestProviderJson } from './ai-provider.service.js';
 import type { AiEnv } from '../config/env.js';
 import type { AiAudioInput, AiMessage, AiResponse } from '../types/ai.types.js';
 
@@ -33,50 +33,31 @@ export async function transcribeWithGroq(audio: AiAudioInput, env: AiEnv): Promi
 
   const formData = new FormData();
 
-  const audioBlob = new Blob([Uint8Array.from(audio.buffer)], { type: audio.mimeType });
+  const audioBlob = new Blob([Uint8Array.from(audio.buffer)], {
+    type: audio.mimeType,
+  });
 
   formData.append('file', audioBlob, `recording.${extension}`);
-
   formData.append('model', env.GROQ_TRANSCRIPTION_MODEL);
   formData.append('response_format', 'json');
   formData.append('temperature', '0');
 
-  const signal = AbortSignal.timeout(env.GROQ_TRANSCRIPTION_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(GROQ_TRANSCRIPTION_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.GROQ_API_KEY}`,
-      },
+  return requestProviderJson(
+    {
+      provider: 'groq',
+      url: GROQ_TRANSCRIPTION_URL,
+      apiKey: env.GROQ_API_KEY,
+      timeout: env.GROQ_TRANSCRIPTION_TIMEOUT_MS,
       body: formData,
-      signal,
-    });
+    },
+    (responseData) => {
+      const data = responseData as { text?: unknown } | null;
 
-    if (!response.ok) {
-      throw new AiProviderError('groq', 'http', response.status);
-    }
+      if (typeof data?.text !== 'string' || !data.text.trim()) {
+        throw new AiProviderError('groq', 'invalid_response');
+      }
 
-    let data: { text?: unknown } | null;
-
-    try {
-      data = (await response.json()) as {
-        text?: unknown;
-      } | null;
-    } catch {
-      throw new AiProviderError('groq', signal.aborted ? 'timeout' : 'invalid_response');
-    }
-
-    if (typeof data?.text !== 'string' || !data.text.trim()) {
-      throw new AiProviderError('groq', 'invalid_response');
-    }
-
-    return data.text.trim();
-  } catch (error) {
-    if (error instanceof AiProviderError) {
-      throw error;
-    }
-
-    throw new AiProviderError('groq', signal.aborted ? 'timeout' : 'network');
-  }
+      return data.text.trim();
+    },
+  );
 }
