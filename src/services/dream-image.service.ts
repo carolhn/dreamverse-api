@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { Op } from 'sequelize';
 import { AppError } from '../errors/app-error.js';
 import { Dream, DreamImage } from '../models/index.js';
 import { assertAccountWritable } from './account-lock.service.js';
+import { dreamNotFound, savedDreamWhere } from './dream.utils.js';
 import { requireDatabase } from './service.utils.js';
 import type { createImageDraftService } from './image-draft.service.js';
 import type { createStorageService } from './storage.service.js';
@@ -21,11 +21,8 @@ async function requireOwnedDream(
 ): Promise<void> {
   const dream = await Dream.findOne({
     where: {
+      ...savedDreamWhere(userId),
       id: dreamId,
-      userId,
-      savedAt: {
-        [Op.ne]: null,
-      },
     },
     ...(transaction
       ? {
@@ -36,7 +33,7 @@ async function requireOwnedDream(
   });
 
   if (!dream) {
-    throw new AppError('Dream not found.', 404, 'DREAM_NOT_FOUND');
+    throw dreamNotFound();
   }
 }
 

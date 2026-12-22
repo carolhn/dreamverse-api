@@ -3,24 +3,12 @@ import { parseStorageEnv } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { Conversation, Dream, DreamImage, Message } from '../models/index.js';
 import { assertAccountWritable } from './account-lock.service.js';
+import { dreamNotFound, savedDreamWhere } from './dream.utils.js';
 import { requireDatabase } from './service.utils.js';
 import { createStorageService } from './storage.service.js';
 import type { ListDreamsInput, SaveDreamInput } from '../schemas/dream-box.schemas.js';
 
 type StorageService = Pick<ReturnType<typeof createStorageService>, 'remove'>;
-
-function savedDreamWhere(userId: string) {
-  return {
-    userId,
-    savedAt: {
-      [Op.ne]: null,
-    },
-  };
-}
-
-function dreamNotFound(): AppError {
-  return new AppError('Dream not found.', 404, 'DREAM_NOT_FOUND');
-}
 
 function formatDreamSummary(dream: Dream) {
   return {
